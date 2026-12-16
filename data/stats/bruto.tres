@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="CharacterStats" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/stats/character_stats.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+display_name = "Bruto"
+level = 3
+damage_min = 10.0
+damage_max = 14.0
+armor = 30.0
+crit_chance = 0.05
+attack_range = 1.4
+attack_cooldown = 2.0
+move_speed = 2.2
+aggro_radius = 4.5
+base_hp = 100.0
+base_mana = 26.0
+own_xp = 70
+tier = 3
+hp_per_level = 15.0
+damage_per_level = 2.0

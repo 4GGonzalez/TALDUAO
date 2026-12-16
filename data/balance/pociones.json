@@ -1,0 +1,22 @@
+[
+ {
+  "id": "pocion_vida",
+  "nombre": "Poción de vida",
+  "recurso": "vida",
+  "valor": 40,
+  "porcentaje": "si",
+  "enfriamiento": 10,
+  "tecla": "Q",
+  "inicial": 3
+ },
+ {
+  "id": "pocion_mana",
+  "nombre": "Poción de maná",
+  "recurso": "mana",
+  "valor": 40,
+  "porcentaje": "si",
+  "enfriamiento": 10,
+  "tecla": "E",
+  "inicial": 2
+ }
+]

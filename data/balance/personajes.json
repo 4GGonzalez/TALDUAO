@@ -1,0 +1,23 @@
+[
+ {
+  "id": "guerrero",
+  "nombre": "Guerrero",
+  "nivel": 1,
+  "vida": 130,
+  "vida_por_nivel": 5,
+  "mana": 44,
+  "mana_por_nivel": 3,
+  "dano_min": 15,
+  "dano_max": 19,
+  "dano_por_nivel": 2,
+  "armadura": 0,
+  "critico": 0.1,
+  "critico_por_nivel": 0,
+  "rango": 1.25,
+  "cooldown": 0.8,
+  "velocidad": 4,
+  "regen_mana": 2,
+  "critico_dano": 50,
+  "critico_dano_por_nivel": 0
+ }
+]

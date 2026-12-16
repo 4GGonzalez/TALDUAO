@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="CharacterStats" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/stats/character_stats.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+display_name = "Guerrero"
+level = 1
+damage_min = 15.0
+damage_max = 19.0
+armor = 20.0
+crit_chance = 0.1
+attack_range = 1.25
+attack_cooldown = 0.8
+move_speed = 4.0
+aggro_radius = 0.0
+base_hp = 130.0
+base_mana = 44.0
+hp_per_level = 5.0
+mana_per_level = 3.0
+damage_per_level = 2.0

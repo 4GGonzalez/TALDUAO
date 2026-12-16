@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="CharacterStats" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/stats/character_stats.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+display_name = "Goblin"
+level = 1
+damage_min = 7.0
+damage_max = 9.0
+armor = 5.0
+crit_chance = 0.05
+attack_range = 1.1
+attack_cooldown = 1.2
+move_speed = 3.0
+aggro_radius = 5.0
+base_hp = 60.0
+base_mana = 26.0
+own_xp = 12
+tier = 1
+hp_per_level = 8.0
+damage_per_level = 1.0

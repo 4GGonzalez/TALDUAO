@@ -1,0 +1,15 @@
+{
+ "id": "golpe_poderoso",
+ "nombre": "Golpe poderoso",
+ "tipo": "fisica",
+ "tecla": "1",
+ "enfriamiento": 4,
+ "mana": 15,
+ "multiplicador": 2.5,
+ "dano": null,
+ "alcance": null,
+ "critico": null,
+ "critico_dano": null,
+ "puede_fallar": "no",
+ "efectos": []
+}

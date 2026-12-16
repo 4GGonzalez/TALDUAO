@@ -1,0 +1,16 @@
+[
+ {
+  "id": "Inicio",
+  "x": 8,
+  "z": 71,
+  "mitad": 4,
+  "inicio": "si"
+ },
+ {
+  "id": "Pueblo",
+  "x": 40,
+  "z": 40,
+  "mitad": 4,
+  "inicio": "no"
+ }
+]

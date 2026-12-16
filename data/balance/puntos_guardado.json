@@ -1,0 +1,26 @@
+[
+ {
+  "id": "sant_inicio",
+  "nombre": "Santuario del Inicio",
+  "tema": "santuario",
+  "x": 8,
+  "z": 67,
+  "mensaje": "Has rezado en el santuario"
+ },
+ {
+  "id": "sant_pueblo",
+  "nombre": "Santuario del Pueblo",
+  "tema": "santuario",
+  "x": 36,
+  "z": 37,
+  "mensaje": "Has rezado en el santuario"
+ },
+ {
+  "id": "sant_este",
+  "nombre": "Santuario del Este",
+  "tema": "santuario",
+  "x": 56,
+  "z": 40,
+  "mensaje": "Has rezado en el santuario"
+ }
+]

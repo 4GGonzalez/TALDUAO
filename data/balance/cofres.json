@@ -1,0 +1,23 @@
+[
+ {
+  "id": "Cofre inicio 1",
+  "x": 11,
+  "z": 69,
+  "rotacion": 0,
+  "contenido": "pocion_vida:2;pocion_mana:1"
+ },
+ {
+  "id": "Cofre inicio 2",
+  "x": 5,
+  "z": 69,
+  "rotacion": 90,
+  "contenido": "pocion_vida:1"
+ },
+ {
+  "id": "Cofre pueblo",
+  "x": 44,
+  "z": 38,
+  "rotacion": 0,
+  "contenido": "pocion_mana:2;pocion_vida:1"
+ }
+]
