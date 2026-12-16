@@ -1,0 +1,439 @@
+class_name Main
+extends Node3D
+## Arma la escena, traduce el input en órdenes y mueve la cámara.
+
+const MAP_PATH := "res://data/maps/map_01.json"
+const PICK_RADIUS := 0.6  # en unidades del mundo
+const INTERACT_RANGE := 2.2
+const SAVE_PATH := "user://progreso_guerrero.json"  # hasta que exista el servidor
+const EXPLORATION_PATH := "user://exploracion_guerrero.json"
+const CAMP_SPOTS: Array[Vector2i] = [Vector2i(-2, 0), Vector2i(2, 0), Vector2i(0, -2), Vector2i(0, 2),
+	Vector2i(-2, 2), Vector2i(2, -2), Vector2i(-2, -2), Vector2i(2, 2), Vector2i(-1, 3), Vector2i(1, -3)]
+
+var map := IsoMap.new()
+var player := Player.new()
+var enemies: Array[Enemy] = []
+var chests: Array[Chest] = []
+var save_points: Array[SavePoint] = []
+var active_point: SavePoint
+var ability_keys := {}  # tecla -> Ability
+var exploration := Exploration.new()
+var fog := FogOfWar.new()
+var dark_map := true
+var light_radius := 7.0
+var _exploration_timer := 0.0
+var player_template: CharacterStats
+var rules := {}
+var potion_keys := {}  # tecla -> id de poción
+var camera := Camera3D.new()
+var hud := Hud.new()
+var _enemy_labels: Dictionary = {}
+var _click_held := false
+
+
+func _ready() -> void:
+	var data := GameData.new()
+	if not data.load_all():
+		return
+	XpRules.configure(data.rules)
+	rules = data.rules
+	add_child(map)
+	if not map.load_map(MAP_PATH):
+		return
+	map.safe_zones = data.zones
+	map.player_spawn = data.spawn_cell
+	_build_environment()
+	add_child(player)
+	player_template = data.characters["guerrero"]
+	player.setup(map, player_template, Color("2f6fd6"), 1.0)
+	player.setup_abilities(data.abilities)
+	for ability: Ability in data.abilities.values():
+		if ability.key != "":
+			ability_keys[OS.find_keycode_from_string(ability.key)] = ability
+	player.setup_potions(data.potions)
+	player.stats.regen_interval = float(data.rules.get("regen_vida_intervalo", 0))
+	player.stats.regen_percent = float(data.rules.get("regen_vida_porcentaje", 0))
+	player.potion_used.connect(_on_potion_used)
+	for potion: Dictionary in data.potions:
+		potion_keys[OS.find_keycode_from_string(String(potion.tecla))] = potion.id
+	_spawn_save_points(data)
+	player.position = _revive_position()
+	player.damaged.connect(_on_damaged)
+	player.stats.died.connect(_on_player_died)
+	player.progression.leveled_up.connect(_on_level_up)
+	_spawn_chests(data)
+	_spawn_all(data)
+	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
+	camera.size = 11.0
+	camera.rotation_degrees = Vector3(-35.264, 45.0, 0.0)  # isométrico real
+	add_child(camera)
+	light_radius = float(data.rules.get("radio_luz", 7))
+	dark_map = str(data.rules.get("mapa_oscuro", "si")) == "si"
+	exploration.setup(map.size)
+	if not get_tree().root.has_meta(&"sin_guardado"):
+		exploration.load_file(EXPLORATION_PATH)
+	if dark_map:
+		add_child(fog)
+		fog.setup(camera, exploration, light_radius)
+	player.enemies = enemies
+	_follow_camera()
+	add_child(hud)
+	hud.setup(player, map.map_name, ability_keys.values())
+	hud.setup_map(map, exploration, chests, save_points)
+	_explore()
+
+
+func _spawn_save_points(data: GameData) -> void:
+	var saved := _load_saved_point()
+	for row: Dictionary in data.save_points:
+		var point := SavePoint.new()
+		point.id = row.id
+		point.display_name = row.nombre
+		point.theme = row.tema
+		point.message = String(row.get("mensaje", "") if row.get("mensaje") != null else "")
+		point.cell = Vector2i(int(row.x), int(row.z))
+		point.active = saved == point.id
+		add_child(point)
+		point.position = map.cell_to_world(point.cell)
+		map.block_cell(point.cell)
+		save_points.append(point)
+		if point.active:
+			active_point = point
+
+
+func _spawn_chests(data: GameData) -> void:
+	for row: Dictionary in data.chests:
+		var chest := Chest.new()
+		chest.cell = Vector2i(int(row.x), int(row.z))
+		for part in String(row.get("contenido", "") if row.get("contenido") != null else "").split(";", false):
+			var pair := part.split(":")
+			chest.loot[pair[0]] = int(pair[1])
+		add_child(chest)
+		chest.position = map.cell_to_world(chest.cell)
+		chest.rotation_degrees.y = float(row.get("rotacion", 0))
+		map.block_cell(chest.cell)
+		chests.append(chest)
+
+
+## Crea los monstruos de la hoja Campamentos. El nivel es al azar entre nivel_min y nivel_max,
+## pero siempre el mismo (semilla fija).
+func _spawn_all(data: GameData) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	var taken := {}
+	var per_camp := {}
+	for row: Dictionary in data.camps:
+		var center := Vector2i(int(row.x), int(row.z))
+		var respawn: float = float(row.respawn) if row.get("respawn") != null else float(data.rules.get("respawn_segundos", 15))
+		for i in int(row.cantidad):
+			var index: int = per_camp.get(center, 0)
+			per_camp[center] = index + 1
+			var wanted := center if row.tipo == "jefe" else center + CAMP_SPOTS[index % CAMP_SPOTS.size()]
+			var cell := map.nearest_free(wanted, taken)
+			taken[cell] = true
+			_spawn_enemy(data.monsters[row.monstruo], cell, rng.randi_range(int(row.nivel_min), int(row.nivel_max)), respawn)
+
+
+func _spawn_enemy(type: Dictionary, cell: Vector2i, level: int, respawn: float) -> void:
+	var enemy := Enemy.new()
+	add_child(enemy)
+	enemy.setup(map, type["stats"], type["color"], type["scale"])
+	enemy.stats.base.level = level
+	enemy.stats.level = level
+	enemy.stats.restore()
+	enemy.position = map.cell_to_world(cell)
+	enemy.home = enemy.position
+	enemy.player = player
+	enemy.respawn_seconds = respawn
+	enemy.patrol_radius = type["patrol"]
+	enemy.alert_radius = float(rules.get("aviso_radio", 8))
+	enemy.search_time = float(rules.get("busqueda_segundos", 4))
+	enemy.damaged.connect(_on_damaged)
+	enemy.stats.died.connect(_on_enemy_died.bind(enemy))
+	enemies.append(enemy)
+	var label := _make_label(40)
+	label.position = Vector3(0, 1.4 * type["scale"] + 0.25, 0)
+	enemy.add_child(label)
+	_enemy_labels[enemy] = label
+
+
+func _process(delta: float) -> void:
+	if not camera.is_inside_tree():
+		return
+	_follow_camera()
+	_explore()
+	_exploration_timer += delta
+	if _exploration_timer >= 3.0:
+		_exploration_timer = 0.0
+		_save_exploration()
+	for enemy in enemies:
+		# En la oscuridad no se ve a los hostiles: solo los que están dentro de la luz.
+		enemy.visible = not dark_map or enemy.position.distance_to(player.position) <= light_radius - 0.75
+		var label: Label3D = _enemy_labels[enemy]
+		label.visible = enemy.stats.is_alive()
+		label.text = "%s nv %d  %d/%d" % [enemy.stats.base.display_name, enemy.stats.level,
+			ceili(enemy.stats.hp), enemy.stats.max_hp()]
+
+
+## Descubre lo que ilumina el personaje y actualiza la capa oscura.
+func _explore() -> void:
+	var fresh := exploration.reveal(player.position, light_radius + 0.7)
+	fog.mark(fresh)
+	if dark_map:
+		fog.follow(player.position)
+
+
+func _save_exploration() -> void:
+	if exploration.dirty and not get_tree().root.has_meta(&"sin_guardado"):
+		exploration.save(EXPLORATION_PATH)
+
+
+func _exit_tree() -> void:
+	_save_exploration()
+
+
+## Órdenes de teclado y mouse mantenidos.
+func _physics_process(_delta: float) -> void:
+	if not camera.is_inside_tree():
+		return
+	player.move_direction = _wasd_direction()
+	if _click_held and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+		var enemy := _enemy_under_mouse()
+		if enemy:
+			player.order_attack(enemy)
+	if Input.is_physical_key_pressed(KEY_SPACE):
+		player.aim_toward(_mouse_ground())
+		player.order_free_attack()
+
+
+## W/A/S/D son arriba/izquierda/abajo/derecha en la pantalla.
+func _wasd_direction() -> Vector3:
+	var x := float(Input.is_physical_key_pressed(KEY_D)) - float(Input.is_physical_key_pressed(KEY_A))
+	var y := float(Input.is_physical_key_pressed(KEY_W)) - float(Input.is_physical_key_pressed(KEY_S))
+	var right := camera.global_basis.x
+	var up := Vector3(-camera.global_basis.z.x, 0.0, -camera.global_basis.z.z).normalized()
+	return right * x + up * y
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton:
+		if event.button_index == MOUSE_BUTTON_LEFT:
+			_click_held = event.pressed
+			if event.pressed:
+				var enemy := _enemy_under_mouse()
+				if enemy:
+					player.order_attack(enemy)
+				else:
+					var chest := _pick(chests, 0.3) as Chest
+					if chest:
+						interact(chest)
+					else:
+						var point := _pick(save_points, 0.8) as SavePoint
+						if point:
+							interact_save_point(point)
+		elif event.pressed and event.button_index == MOUSE_BUTTON_RIGHT:
+			player.aim_toward(_mouse_ground())
+			player.order_power_strike(_enemy_under_mouse())
+		elif event.pressed and event.button_index == MOUSE_BUTTON_WHEEL_UP:
+			camera.size = maxf(camera.size - 1.0, 7.0)
+		elif event.pressed and event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+			camera.size = minf(camera.size + 1.0, 18.0)
+	elif event is InputEventKey and event.pressed and not event.echo:
+		if potion_keys.has(event.physical_keycode):
+			var reason := player.use_potion(potion_keys[event.physical_keycode])
+			if reason != "":
+				hud.flash_message(reason, 1.0)
+			return
+		if ability_keys.has(event.physical_keycode):
+			var ability: Ability = ability_keys[event.physical_keycode]
+			if player.stats.mana < ability.mana_cost and player.abilities.remaining(ability) <= 0.0:
+				hud.flash_message("Sin maná", 1.0)
+				return
+			player.aim_toward(_mouse_ground())
+			player.order_ability(ability, _enemy_under_mouse())
+			return
+		match event.physical_keycode:
+			KEY_C:
+				hud.toggle_stats()
+			KEY_M:
+				hud.toggle_map()
+			KEY_R:
+				_revive_player()
+
+
+## Clic sobre un cofre: se abre si estás cerca.
+func interact(chest: Chest) -> bool:
+	if chest.opened:
+		return false
+	if player.position.distance_to(chest.position) > INTERACT_RANGE:
+		hud.flash_message("Acercate al cofre")
+		return false
+	chest.open()
+	var lines: Array[String] = []
+	for id: String in chest.loot:
+		player.potions[id] = int(player.potions.get(id, 0)) + int(chest.loot[id])
+		lines.append("+%d %s" % [chest.loot[id], player.potion_defs[id].nombre])
+	if lines.is_empty():
+		lines.append("El cofre está vacío")
+	for line in lines:
+		hud.log_loot(line)
+	return true
+
+
+## Clic sobre un punto de guardado: se activa si estás cerca.
+func interact_save_point(point: SavePoint) -> bool:
+	if player.position.distance_to(point.position) > INTERACT_RANGE:
+		hud.flash_message("Acercate: " + point.display_name)
+		return false
+	if active_point != null:
+		active_point.set_active(false)
+	active_point = point
+	point.set_active(true)
+	hud.flash_message(point.activation_message())
+	_save_progress()
+	return true
+
+
+## Casilla donde aparece el jugador: el último punto activado o, si no hay, el inicio.
+func _revive_position() -> Vector3:
+	if active_point != null:
+		return map.cell_to_world(map.nearest_free(active_point.cell, {}))
+	return map.cell_to_world(map.player_spawn)
+
+
+func _load_saved_point() -> String:
+	if get_tree().root.has_meta(&"sin_guardado") or not FileAccess.file_exists(SAVE_PATH):
+		return ""
+	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(SAVE_PATH))
+	return str(parsed.get("punto_guardado", "")) if parsed is Dictionary else ""
+
+
+func _save_progress() -> void:
+	if get_tree().root.has_meta(&"sin_guardado"):
+		return
+	var file := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
+	if file:
+		file.store_string(JSON.stringify({"punto_guardado": active_point.id if active_point else ""}))
+
+
+## El objeto de la lista más cercano al rayo del mouse (height = altura del centro a apuntar).
+func _pick(nodes: Array, height: float) -> Node3D:
+	var mouse := get_viewport().get_mouse_position()
+	var origin := camera.project_ray_origin(mouse)
+	var normal := camera.project_ray_normal(mouse)
+	for node: Node3D in nodes:
+		var center := node.position + Vector3(0, height, 0)
+		var closest := origin + normal * (center - origin).dot(normal)
+		if closest.distance_to(center) < 0.7:
+			return node
+	return null
+
+
+func _mouse_ground() -> Vector3:
+	var mouse := get_viewport().get_mouse_position()
+	var hit: Variant = Plane(Vector3.UP, 0.0).intersects_ray(
+		camera.project_ray_origin(mouse), camera.project_ray_normal(mouse))
+	return hit if hit != null else player.position
+
+
+func _enemy_under_mouse() -> Enemy:
+	var mouse := get_viewport().get_mouse_position()
+	var origin := camera.project_ray_origin(mouse)
+	var normal := camera.project_ray_normal(mouse)
+	var best: Enemy = null
+	var best_distance := PICK_RADIUS
+	for enemy in enemies:
+		if not enemy.stats.is_alive() or not enemy.visible:
+			continue
+		var center := enemy.position + Vector3(0, 0.6 * enemy.model.scale.y, 0)
+		var closest := origin + normal * (center - origin).dot(normal)
+		var distance := closest.distance_to(center) / enemy.model.scale.y
+		if distance < best_distance:
+			best = enemy
+			best_distance = distance
+	return best
+
+
+func _follow_camera() -> void:
+	camera.position = player.position + camera.transform.basis.z * 25.0
+
+
+func _on_damaged(actor: Actor, amount: int, crit: bool, boosted: bool) -> void:
+	var look := damage_look(actor == player, amount, crit, boosted)
+	_float_text(look.text, actor.position + Vector3(0, 1.5, 0), look.color, look.size)
+
+
+## Cómo se ve un número de daño.
+## Al jugador: rojo, y si es crítico con "!!". Al enemigo: blanco si es solo daño base;
+## amarillo con "!" si fue crítico o tuvo multiplicador (por ejemplo Golpe poderoso).
+static func damage_look(on_player: bool, amount: int, crit: bool, boosted: bool) -> Dictionary:
+	if on_player:
+		return {"text": str(amount) + ("!!" if crit else ""), "color": Color("ff6b5e"), "size": 64 if crit else 48}
+	if crit or boosted:
+		return {"text": str(amount) + "!", "color": Color("ffd23f"), "size": 64}
+	return {"text": str(amount), "color": Color.WHITE, "size": 48}
+
+
+func _float_text(text: String, at: Vector3, color: Color, font_size: int) -> void:
+	var label := _make_label(font_size)
+	label.text = text
+	label.modulate = color
+	label.position = at
+	add_child(label)
+	var tween := label.create_tween()
+	tween.tween_property(label, "position:y", at.y + 0.9, 0.7)
+	tween.tween_callback(label.queue_free)
+
+
+func _on_enemy_died(enemy: Enemy) -> void:
+	var amount := XpRules.reward(player.stats.level, enemy.stats.base)
+	player.progression.add_xp(amount)
+	_float_text("+%d XP" % amount, enemy.position + Vector3(0, 2.2, 0), Color("b48cff"), 48)
+
+
+func _on_potion_used(_id: String, amount: float, is_life: bool) -> void:
+	_float_text("+%d" % roundi(amount), player.position + Vector3(0, 1.7, 0), Color("62d96b") if is_life else Color("5aa9ff"), 52)
+
+
+func _on_level_up(level: int) -> void:
+	hud.flash_message("¡Nivel %d!" % level)
+
+
+func _on_player_died() -> void:
+	var lost := player.progression.apply_death_penalty()
+	var place := active_point.display_name if active_point else "el inicio"
+	hud.show_message("Has muerto\nPerdiste %d XP\nPresioná R para revivir en %s" % [lost, place])
+
+
+## Revivir conserva el nivel. Solo funciona si el personaje murió.
+func _revive_player() -> void:
+	if player.stats.is_alive():
+		return
+	player.revive(_revive_position())
+	hud.show_message("")
+
+
+func _make_label(font_size: int) -> Label3D:
+	var label := Label3D.new()
+	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	label.no_depth_test = true
+	label.font_size = font_size
+	label.outline_size = 12
+	label.pixel_size = 0.006
+	return label
+
+
+func _build_environment() -> void:
+	var sun := DirectionalLight3D.new()
+	sun.rotation_degrees = Vector3(-55, 15, 0)
+	sun.shadow_enabled = true
+	add_child(sun)
+	var env := Environment.new()
+	env.background_mode = Environment.BG_COLOR
+	env.background_color = Color("14161c")
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color("9aa4c0")
+	env.ambient_light_energy = 0.6
+	var world := WorldEnvironment.new()
+	world.environment = env
+	add_child(world)
