@@ -1,0 +1,26 @@
+[
+ {
+  "id": "guerrero",
+  "nombre": "Guerrero",
+  "nivel": 1,
+  "vida": 1000,
+  "vida_por_nivel": 15,
+  "mana": 44,
+  "mana_por_nivel": 3,
+  "dano_min": 20,
+  "dano_max": 20,
+  "dano_por_nivel": 2,
+  "armadura": 0,
+  "critico": 0.35,
+  "critico_por_nivel": 0,
+  "rango": 1.4,
+  "cooldown": 0.8,
+  "velocidad": 8,
+  "regen_mana": 2,
+  "critico_dano": 60,
+  "critico_dano_por_nivel": 0,
+  "bloqueo": 10,
+  "bloqueo_dano": 100,
+  "evasion": 5
+ }
+]

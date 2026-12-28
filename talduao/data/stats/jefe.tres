@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="CharacterStats" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/stats/character_stats.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+display_name = "Jefe"
+level = 1
+damage_min = 25.0
+damage_max = 31.0
+armor = 50.0
+attack_range = 1.8
+attack_cooldown = 2.0
+move_speed = 2.6
+aggro_radius = 7.0
+base_hp = 300.0
+base_mana = 26.0
+hp_per_level = 40.0
+damage_per_level = 3.0
+own_xp = 600
+tier = 5

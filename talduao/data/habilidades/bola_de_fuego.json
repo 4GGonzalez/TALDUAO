@@ -1,0 +1,30 @@
+{
+ "id": "bola_de_fuego",
+ "nombre": "Bola de fuego",
+ "tipo": "magia",
+ "tecla": "2",
+ "enfriamiento": 3,
+ "mana": 12,
+ "multiplicador": null,
+ "dano": 25,
+ "alcance": 7,
+ "critico": 0.15,
+ "critico_dano": 100,
+ "puede_fallar": "no",
+ "efectos": [
+  {
+   "tipo": "area_dano",
+   "probabilidad": 0.35,
+   "valor": 50,
+   "radio": 2.5,
+   "duracion": 0
+  },
+  {
+   "tipo": "area_dano",
+   "probabilidad": 0.2,
+   "valor": 30,
+   "radio": 3,
+   "duracion": 3
+  }
+ ]
+}

@@ -1,0 +1,153 @@
+=== Diagnóstico de texturas de la casa - TalduAO ===
+Fecha: 2026-12-28T10:28:20
+Godot: 4.7.2-stable (official)
+Sistema: Windows | Renderizador: gl_compatibility
+Carpeta del proyecto: C:/Users/Administracion/Documents/Nueva carpeta/talduao/
+Versión del juego (project.godot): 2.12
+cabin.gd tiene la lectura directa de JPG (v2.12.3): SÍ
+cabin.gd tiene apply_textures (v2.12.2): SÍ
+
+--- Modelo ---
+  casa_abandonada_lite.glb: 6681544 bytes, MD5 IGUAL al del repo
+  .import: path="res://.godot/imported/casa_abandonada_lite.glb-b00b9f3d91ed44732ad6ea7b033e90a9.scn"
+  .import: gltf/embedded_image_handling=1
+
+--- Texturas de la casa (9 archivos en assets/textures/casa) ---
+  T_Casa.jpg:
+      741593 bytes, empieza con ffd8ffe0, termina con ffd9
+      MD5 igual al del repo
+      NO DECODIFICA (Parse error)
+      .import: INVÁLIDO (valid=false), caché NO EXISTE
+      load(): FALLA
+      => PROBLEMA: la imagen no se puede leer, .import inválido (hay que borrarlo), Godot no la puede cargar
+  T_Puerta.jpg:
+      168156 bytes, empieza con ffd8ffe0, termina con ffd9
+      MD5 igual al del repo
+      NO DECODIFICA (Parse error)
+      .import: INVÁLIDO (valid=false), caché NO EXISTE
+      load(): FALLA
+      => PROBLEMA: la imagen no se puede leer, .import inválido (hay que borrarlo), Godot no la puede cargar
+  T_Techo.jpg:
+      864838 bytes, empieza con ffd8ffe0, termina con ffd9
+      MD5 igual al del repo
+      NO DECODIFICA (Parse error)
+      .import: INVÁLIDO (valid=false), caché NO EXISTE
+      load(): FALLA
+      => PROBLEMA: la imagen no se puede leer, .import inválido (hay que borrarlo), Godot no la puede cargar
+  roca1_musgo.jpg:
+      93438 bytes, empieza con ffd8ffe0, termina con ffd9
+      MD5 igual al del repo
+      NO DECODIFICA (Parse error)
+      .import: INVÁLIDO (valid=false), caché NO EXISTE
+      load(): FALLA
+      => PROBLEMA: la imagen no se puede leer, .import inválido (hay que borrarlo), Godot no la puede cargar
+  roca1_normal.jpg:
+      373083 bytes, empieza con ffd8ffe0, termina con ffd9
+      MD5 igual al del repo
+      decodifica bien (1024x1024)
+      .import: válido, caché existe
+      load(): OK
+      => OK
+  roca2_diffuse.jpg:
+      161473 bytes, empieza con ffd8ffe0, termina con ffd9
+      MD5 igual al del repo
+      NO DECODIFICA (Parse error)
+      .import: INVÁLIDO (valid=false), caché NO EXISTE
+      load(): FALLA
+      => PROBLEMA: la imagen no se puede leer, .import inválido (hay que borrarlo), Godot no la puede cargar
+  roca2_normal.jpg:
+      349364 bytes, empieza con ffd8ffe0, termina con ffd9
+      MD5 igual al del repo
+      decodifica bien (1024x1024)
+      .import: válido, caché existe
+      load(): OK
+      => OK
+  roca4_musgo.jpg:
+      118851 bytes, empieza con ffd8ffe0, termina con ffd9
+      MD5 igual al del repo
+      NO DECODIFICA (Parse error)
+      .import: INVÁLIDO (valid=false), caché NO EXISTE
+      load(): FALLA
+      => PROBLEMA: la imagen no se puede leer, .import inválido (hay que borrarlo), Godot no la puede cargar
+  roca4_normal.jpg:
+      358983 bytes, empieza con ffd8ffe0, termina con ffd9
+      MD5 igual al del repo
+      decodifica bien (1024x1024)
+      .import: válido, caché existe
+      load(): OK
+      => OK
+
+--- Texturas de referencia (rocas sueltas) ---
+  roca0_roca0_diffuse.png:
+      1128138 bytes, empieza con 89504e47, termina con 6082
+      decodifica bien (1024x1024)
+      .import: válido, caché NO EXISTE
+      load(): OK
+      => PROBLEMA: falta el archivo importado en .godot/imported
+  roca1_roca1_musgo.png:
+      1080938 bytes, empieza con 89504e47, termina con 6082
+      decodifica bien (1024x1024)
+      .import: válido, caché NO EXISTE
+      load(): OK
+      => PROBLEMA: falta el archivo importado en .godot/imported
+  roca2_roca2_diffuse.png:
+      1294451 bytes, empieza con 89504e47, termina con 6082
+      decodifica bien (1024x1024)
+      .import: válido, caché NO EXISTE
+      load(): OK
+      => PROBLEMA: falta el archivo importado en .godot/imported
+
+--- Copias de la casa en otras carpetas del proyecto ---
+  ninguna
+
+--- Caché de importación (.godot/imported) ---
+  casa_abandonada_lite.glb-b00b9f3d91ed44732ad6ea7b033e90a9.md5 (91 bytes)
+  casa_abandonada_lite.glb-b00b9f3d91ed44732ad6ea7b033e90a9.scn (1091783 bytes)
+  casa_abandonada_lite_roca1_normal.jpg-cc348cdb71ba97ddfce05c195ef4d30c.ctex (2592062 bytes)
+  casa_abandonada_lite_roca1_normal.jpg-cc348cdb71ba97ddfce05c195ef4d30c.md5 (91 bytes)
+  casa_abandonada_lite_roca1_normal.jpg-cc348cdb71ba97ddfce05c195ef4d30c.s3tc.ctex (1398180 bytes)
+  casa_abandonada_lite_roca1_normal_6.jpg-6ec332d8c8713b5c498e92b133b2f5d0.ctex (2592062 bytes)
+  casa_abandonada_lite_roca1_normal_6.jpg-6ec332d8c8713b5c498e92b133b2f5d0.md5 (91 bytes)
+  casa_abandonada_lite_roca1_normal_6.jpg-6ec332d8c8713b5c498e92b133b2f5d0.s3tc.ctex (1398180 bytes)
+  casa_abandonada_lite_roca2_normal.jpg-1811831769130b74bec5be077d7497e1.ctex (2595538 bytes)
+  casa_abandonada_lite_roca2_normal.jpg-1811831769130b74bec5be077d7497e1.md5 (91 bytes)
+  casa_abandonada_lite_roca2_normal.jpg-1811831769130b74bec5be077d7497e1.s3tc.ctex (1398180 bytes)
+  casa_abandonada_lite_roca2_normal_10.jpg-5259f69d44fa9ecea644f29622979815.ctex (2595538 bytes)
+  casa_abandonada_lite_roca2_normal_10.jpg-5259f69d44fa9ecea644f29622979815.md5 (91 bytes)
+  casa_abandonada_lite_roca2_normal_10.jpg-5259f69d44fa9ecea644f29622979815.s3tc.ctex (1398180 bytes)
+  casa_abandonada_lite_roca4_normal.jpg-a4c0ef026f2bc36f0fae02070c483496.ctex (2619712 bytes)
+  casa_abandonada_lite_roca4_normal.jpg-a4c0ef026f2bc36f0fae02070c483496.md5 (91 bytes)
+  casa_abandonada_lite_roca4_normal.jpg-a4c0ef026f2bc36f0fae02070c483496.s3tc.ctex (1398180 bytes)
+  casa_abandonada_lite_roca4_normal_8.jpg-9075b391d32c666f18a110887a6315a8.ctex (2619712 bytes)
+  casa_abandonada_lite_roca4_normal_8.jpg-9075b391d32c666f18a110887a6315a8.md5 (91 bytes)
+  casa_abandonada_lite_roca4_normal_8.jpg-9075b391d32c666f18a110887a6315a8.s3tc.ctex (1398180 bytes)
+  20 archivos
+
+--- Materiales del modelo ya importado ---
+  M_roca4.001: textura de color = SIN TEXTURA
+  M_roca1.001: textura de color = SIN TEXTURA
+  M_roca2.001: textura de color = SIN TEXTURA
+  M_roca1.002: textura de color = SIN TEXTURA
+  M_roca4.002: textura de color = SIN TEXTURA
+  M_roca2.002: textura de color = SIN TEXTURA
+  M_Casa: textura de color = SIN TEXTURA
+  M_Puerta: textura de color = SIN TEXTURA
+  M_Techo: textura de color = SIN TEXTURA
+
+=== RESUMEN ===
+Problemas encontrados: 15
+ * T_Casa.jpg: la imagen no se puede leer, .import inválido (hay que borrarlo), Godot no la puede cargar
+ * T_Puerta.jpg: la imagen no se puede leer, .import inválido (hay que borrarlo), Godot no la puede cargar
+ * T_Techo.jpg: la imagen no se puede leer, .import inválido (hay que borrarlo), Godot no la puede cargar
+ * roca1_musgo.jpg: la imagen no se puede leer, .import inválido (hay que borrarlo), Godot no la puede cargar
+ * roca2_diffuse.jpg: la imagen no se puede leer, .import inválido (hay que borrarlo), Godot no la puede cargar
+ * roca4_musgo.jpg: la imagen no se puede leer, .import inválido (hay que borrarlo), Godot no la puede cargar
+ * el material M_roca4.001 quedó sin textura en el modelo importado
+ * el material M_roca1.001 quedó sin textura en el modelo importado
+ * el material M_roca2.001 quedó sin textura en el modelo importado
+ * el material M_roca1.002 quedó sin textura en el modelo importado
+ * el material M_roca4.002 quedó sin textura en el modelo importado
+ * el material M_roca2.002 quedó sin textura en el modelo importado
+ * el material M_Casa quedó sin textura en el modelo importado
+ * el material M_Puerta quedó sin textura en el modelo importado
+ * el material M_Techo quedó sin textura en el modelo importado

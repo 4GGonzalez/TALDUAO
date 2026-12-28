@@ -1,0 +1,30 @@
+{
+ "respawn_segundos": 45,
+ "xp_base": 30,
+ "xp_exponente": 1.6,
+ "penalizacion_muerte": 0.05,
+ "reductor_jugador_delante": [
+  1.0,
+  0.75,
+  0.5,
+  0.25,
+  0.15,
+  0.1,
+  0.0
+ ],
+ "reductor_monstruo_delante": [
+  1.0,
+  0.9,
+  0.75,
+  0.5,
+  0.25
+ ],
+ "xp_factor_nivel": 1.6,
+ "regen_vida_intervalo": 20,
+ "regen_vida_porcentaje": 20,
+ "aviso_radio": 2,
+ "busqueda_segundos": 4,
+ "radio_luz": 10000,
+ "mapa_oscuro": "no",
+ "descanso_multiplicador": 2
+}

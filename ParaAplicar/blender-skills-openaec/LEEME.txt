@@ -1,0 +1,5 @@
+Fuente: https://github.com/OpenAEC-Foundation/Blender-Bonsai-ifcOpenshell-Sverchok-Claude-Skill-Package
+Commit: dc56112 (2026-03-30)
+Licencia: MIT (ver LICENSE-OpenAEC-MIT.txt)
+Contenido: 26 skills de Blender (core, syntax, impl, errors, agents). Cada carpeta con SKILL.md es una skill independiente.
+Versiones citadas: Blender 3.x/4.x/5.x (maximo mencionado: 5.1). No hay nada especifico de 5.3.
