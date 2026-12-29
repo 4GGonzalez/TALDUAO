@@ -22,7 +22,7 @@ func setup(player: Player, map_name: String, abilities: Array) -> void:
 	_abilities = abilities
 	_abilities.sort_custom(func(a: Ability, b: Ability): return a.key < b.key)
 	var title := Label.new()
-	title.text = "TalduAO v%s   %s" % [ProjectSettings.get_setting("application/config/version", "?"), map_name] + "\nWASD: mover    Clic: atacar    Espacio: atacar hacia el mouse    Clic derecho: Golpe poderoso\nClic sobre un santuario cercano: guardar    M: mapa    C: personaje    P: descansar    Rueda: zoom    R: revivir"
+	title.text = "TalduAO v%s   %s" % [ProjectSettings.get_setting("application/config/version", "?"), map_name] + "\nWASD: mover    Clic: atacar    Espacio: atacar hacia el mouse    Clic derecho: Golpe poderoso\nClic sobre un santuario cercano: guardar    M: mapa    F3: colisiones    C: personaje    P: descansar    Rueda: zoom    R: revivir"
 	title.position = Vector2(16, 12)
 	add_child(title)
 

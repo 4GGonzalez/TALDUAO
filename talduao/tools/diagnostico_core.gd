@@ -8,14 +8,14 @@ const GLB_MD5 := "13aaa1654bf8c55df6f281c8ebdcfc67"
 ## Texturas que usa el juego para la casa (assets/textures/casa). Archivo -> MD5 correcto (los mismos del repo).
 const TEXTURE_FOLDER := "res://assets/textures/casa/"
 const TEXTURES := {
-	"T_Casa.jpg": "cf169c41a480a16d89d911e0bf8f8879",
-	"T_Puerta.jpg": "51dc73f3446ddcdce866eceba987ca94",
-	"T_Techo.jpg": "d36e117908cbca9ed9b2f8cb7ec72ef3",
-	"roca1_musgo.jpg": "3c077c7d59219954fd546503f2a6bca2",
+	"T_Casa.jpg": "a9b861daa77f4f4ec7eda9b92f0629ef",
+	"T_Puerta.jpg": "764c34775bcf27b63bab4c247f41153c",
+	"T_Techo.jpg": "c4a4f1e3f82afd4c4196500e8d0dc692",
+	"roca1_musgo.jpg": "1977be4ec84fc6a74cacc492c897a77a",
 	"roca1_normal.jpg": "d252458ac980ddb8c02b69b92ee99d8b",
-	"roca2_diffuse.jpg": "7efc9f960a1f1bc80fab041f84ad3c64",
+	"roca2_diffuse.jpg": "e09f1ede376a80215407c1c877a9aa05",
 	"roca2_normal.jpg": "edbfe9a215796184df5bda48b09c05a3",
-	"roca4_musgo.jpg": "a343398af7cb390f87623d86aaf007d9",
+	"roca4_musgo.jpg": "c8a4146d911e402884c8492c8f393477",
 	"roca4_normal.jpg": "dc6cb1b8cc386c706ddaedec9ee0e07e",
 }
 ## Texturas de las rocas sueltas (se ven bien en tu juego): sirven para comparar. Solo se prueba que carguen.
@@ -140,6 +140,9 @@ static func _texture(out: Array[String], problems: Array[String], folder: String
 		else:
 			lines.append("MD5 DISTINTO: archivo dañado o cortado")
 			verdict.append("archivo dañado")
+	if bytes.size() > 4 and bytes[0] == 0xFF and bytes[1] == 0xD8 and _has_bad_icc(bytes):
+		lines.append("trae un perfil de color ICC mal numerado (causa conocida de 'Parse error' en Godot 4.7)")
+		verdict.append("perfil ICC dañado")
 	# Lectura del archivo sin pasar por la importación de Godot.
 	var image := Image.new()
 	var error := OK
@@ -199,3 +202,17 @@ static func _find(folder: String, text: String, found: Array[String]) -> void:
 	for file_name in dir.get_files():
 		if file_name.contains(text):
 			found.append(folder.path_join(file_name))
+
+
+## Un JPG con un bloque ICC_PROFILE cuyo número de orden es 0 (debe empezar en 1): Godot 4.7 no lo puede leer.
+static func _has_bad_icc(bytes: PackedByteArray) -> bool:
+	var at := 2
+	while at + 4 < bytes.size() and bytes[at] == 0xFF:
+		var marker := bytes[at + 1]
+		if marker == 0xDA:
+			return false
+		var length := (bytes[at + 2] << 8) | bytes[at + 3]
+		if marker == 0xE2 and bytes.slice(at + 4, at + 15).get_string_from_ascii() == "ICC_PROFILE":
+			return bytes[at + 16] == 0
+		at += 2 + length
+	return false

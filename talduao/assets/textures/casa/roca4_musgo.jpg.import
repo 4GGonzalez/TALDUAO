@@ -2,12 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dtap5dru0kpl6"
-valid=false
+uid="uid://babcih8gmo5pq"
+path="res://.godot/imported/roca4_musgo.jpg-73f867eab6a12a890ee6283dfe8465a9.ctex"
+metadata={
+"vram_texture": false
+}
 
 [deps]
 
 source_file="res://assets/textures/casa/roca4_musgo.jpg"
+dest_files=["res://.godot/imported/roca4_musgo.jpg-73f867eab6a12a890ee6283dfe8465a9.ctex"]
 
 [params]
 

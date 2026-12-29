@@ -70,7 +70,7 @@ func _process(_delta: float) -> bool:
 	check(_arrives(map, Vector2i(behind_camp.x, behind_camp.y)), "semilla %d: con la puerta abierta no se llega detrás" % seed_value)
 	for door_cell in door_cells:
 		map.block_cell(door_cell)
-	check((Cabin.model_path() == "" or m.cabin != null) and (m.cabin == null or MapGenerator.cabin_cells(Vector2i(m.map_data.cabin.x, m.map_data.cabin.y), m.cabin.rot).all(func(c): return not map.is_walkable(c))), "semilla %d: falta la cabaña o no bloquea sus casillas" % seed_value)
+	check((Cabin.model_path() == "" or m.cabin != null) and (m.cabin == null or m.cabin.blocked_cells().all(func(c): return not map.is_walkable(c)) and not map.is_walkable(m.cabin.door_cell())), "semilla %d: falta la cabaña o no bloquea sus casillas" % seed_value)
 	var bosses: Array = m.enemies.filter(func(e): return e.boss_id != "")
 	var finals: Array = bosses.filter(func(e): return e.is_final_boss)
 	check(bosses.size() == 3 and finals.size() == 1, "semilla %d: debe haber 3 jefes (2 intermedios y el final), hay %d" % [seed_value, bosses.size()])
@@ -80,7 +80,7 @@ func _process(_delta: float) -> bool:
 			check(boss.stats.level == 10 and not _arrives(map, boss_cell), "semilla %d: el jefe final debe ser nivel 10 y estar detrás de la puerta cerrada" % seed_value)
 		else:
 			check(_arrives(map, boss_cell) and boss.stats.level >= 2, "semilla %d: jefe intermedio inalcanzable o de nivel bajo (%d)" % [seed_value, boss.stats.level])
-	check(m.chests.size() == 3 and m.save_points.size() == 3, "semilla %d: faltan cofres o santuarios" % seed_value)
+	check(m.chests.size() == (4 if m.cabin != null else 3) and m.save_points.size() == 3, "semilla %d: faltan cofres o santuarios" % seed_value)
 	_check_door_flow(m, map, behind_camp, seed_value)  # al final: abre la puerta
 	if _seeds_left.is_empty():
 		print("mapas procedurales probados: %d | fallas: %d" % [SEEDS.size(), failures])

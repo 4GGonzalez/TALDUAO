@@ -2,12 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://c2o40fx3klj4w"
-valid=false
+uid="uid://c22b7lrrwq43r"
+path="res://.godot/imported/roca2_diffuse.jpg-6a0895602249a7659d6c8b83707c2ed2.ctex"
+metadata={
+"vram_texture": false
+}
 
 [deps]
 
 source_file="res://assets/textures/casa/roca2_diffuse.jpg"
+dest_files=["res://.godot/imported/roca2_diffuse.jpg-6a0895602249a7659d6c8b83707c2ed2.ctex"]
 
 [params]
 

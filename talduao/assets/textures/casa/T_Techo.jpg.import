@@ -2,12 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://x6f6evad6yfn"
-valid=false
+uid="uid://bpk2ny7sqidnb"
+path="res://.godot/imported/T_Techo.jpg-b7cccba6970c62b2337ddae3cd7db6b3.ctex"
+metadata={
+"vram_texture": false
+}
 
 [deps]
 
 source_file="res://assets/textures/casa/T_Techo.jpg"
+dest_files=["res://.godot/imported/T_Techo.jpg-b7cccba6970c62b2337ddae3cd7db6b3.ctex"]
 
 [params]
 

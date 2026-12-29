@@ -317,26 +317,16 @@ func _widen_paths() -> void:
 					_grid[n.y * width + n.x] = GRASS
 
 
-## Casillas que bloquea la casa (assets/models/casa_abandonada_lite.glb) con el ancla en `anchor`.
-## Cuerpo y porche: 5 casillas de ancho y 7 de fondo (el porche es lo que está más adelante); la rampa de
-## entrada queda libre delante. `rot` son cuartos de vuelta sobre Y: con 0 el frente (puerta) mira a +Z; con 1,
-## a +X; con 2, a -Z; con 3, a -X.
+## Terreno que ocupa la casa (assets/models/casa_abandonada_lite.glb) con el ancla en `anchor` (el centro del
+## piso), más `margin` casillas alrededor: cuerpo, porche y rampa de entrada, 9 x 7 casillas (ver CabinLayout).
+## `rot` es la vista de la casa: con 0 el frente (puerta) mira a +Z; con 1, a +X.
 static func cabin_cells(anchor: Vector2i, rot: int, margin := 0) -> Array[Vector2i]:
-	var cells: Array[Vector2i] = []
-	for dx in range(-2 - margin, 3 + margin):
-		for dz in range(-3 - margin, 4 + margin):
-			var offset := Vector2i(dx, dz)
-			for turn in rot:
-				offset = Vector2i(offset.y, -offset.x)  # un cuarto de vuelta: x' = z, z' = -x
-			cells.append(anchor + offset)
-	return cells
+	return CabinLayout.footprint(anchor, rot, margin)
 
 
+## Hacia dónde mira el frente (la puerta) de la casa: +Z con 0, +X con 1.
 static func cabin_front(rot: int) -> Vector2i:
-	var front := Vector2i(0, 1)
-	for turn in rot:
-		front = Vector2i(front.y, -front.x)
-	return front
+	return Vector2i(0, 1) if rot == 0 else Vector2i(1, 0)
 
 
 ## Giros posibles de la cabaña. La cámara isométrica mira desde +X +Z, así que el frente (la puerta) solo

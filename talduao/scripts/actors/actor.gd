@@ -6,6 +6,7 @@ signal damaged(actor: Actor, amount: int, crit: bool, boosted: bool)  # boosted:
 signal avoided(actor: Actor, kind: StringName)  # &"evasion" o &"bloqueo"
 
 const BODY_RADIUS := 0.28
+const GROUND_FOLLOW_SPEED := 4.0  # unidades por segundo al subir o bajar el suelo
 const STAGGER_TIME := 0.25
 const STAGGER_THRESHOLD := 0.15  # fracción de la vida máxima
 
@@ -48,6 +49,12 @@ func take_damage(amount: int, crit := false, boosted := false, source: Actor = n
 	if stats.is_alive():
 		flash(Color.WHITE, 0.15)
 		_on_hit(source, strong)
+
+
+## El cuerpo sigue la altura del suelo (rampa y piso de la casa), con un pequeño suavizado.
+func _process(delta: float) -> void:
+	if map != null:
+		position.y = move_toward(position.y, map.ground_height(position), GROUND_FOLLOW_SPEED * delta)
 
 
 ## Reacción al golpe recibido (el jugador anima su personaje). strong: golpe fuerte (aturde).

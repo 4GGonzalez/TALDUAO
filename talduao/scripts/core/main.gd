@@ -5,12 +5,17 @@ extends Node3D
 const MAP_PATH := "res://data/maps/map_01.json"
 const PICK_RADIUS := 0.6  # en unidades del mundo
 const INTERACT_RANGE := 2.2
+const CHEST_RADIUS := 0.45  ## círculo de colisión de un cofre
+const CABIN_DOOR_RANGE := 3.0  ## distancia desde la que se abre o cierra la puerta de la casa
+const CABIN_DOOR_CLEARANCE := 0.9  ## con alguien más cerca de la casilla de la puerta, no se cierra
 const SAVE_PATH := "user://progreso_guerrero.json"  # hasta que exista el servidor
 const EXPLORATION_PATH := "user://exploracion_guerrero.json"
 const CAMP_SPOTS: Array[Vector2i] = [Vector2i(-2, 0), Vector2i(2, 0), Vector2i(0, -2), Vector2i(0, 2),
 	Vector2i(-2, 2), Vector2i(2, -2), Vector2i(-2, -2), Vector2i(2, 2), Vector2i(-1, 3), Vector2i(1, -3)]
 
 var map := IsoMap.new()
+var _collision_view: MeshInstance3D  ## F3: casillas que bloquean el paso, dibujadas encima del mapa
+var _collision_timer := 0.0
 var player := Player.new()
 var enemies: Array[Enemy] = []
 var chests: Array[Chest] = []
@@ -70,7 +75,7 @@ func _ready() -> void:
 	player.potion_used.connect(_on_potion_used)
 	for potion: Dictionary in data.potions:
 		potion_keys[OS.find_keycode_from_string(String(potion.tecla))] = potion.id
-	_spawn_cabin()  # antes que lo demás: bloquea sus casillas
+	_spawn_cabin(data)  # antes que lo demás: bloquea sus casillas
 	_spawn_save_points(data)
 	player.position = _revive_position()
 	player.damaged.connect(_on_damaged)
@@ -123,8 +128,9 @@ func _spawn_save_points(data: GameData) -> void:
 			active_point = point
 
 
-## Casa abandonada del mapa procedural: bloquea las casillas del cuerpo y el porche; la rampa de entrada queda libre.
-func _spawn_cabin() -> void:
+## Casa abandonada del mapa procedural: bloquea sus paredes, la mesa y el hogar; la rampa, la puerta y el
+## piso interior se caminan (la puerta cerrada bloquea su casilla). Adentro siempre hay un cofre.
+func _spawn_cabin(data: GameData) -> void:
 	if map_seed == 0 or map_data.get("cabin", {}).is_empty():
 		return
 	if Cabin.model_path() == "":
@@ -133,17 +139,69 @@ func _spawn_cabin() -> void:
 		push_warning(_cabin_problem)
 		return
 	var info: Dictionary = map_data.cabin
-	var anchor := Vector2i(int(info.x), int(info.y))
 	cabin = Cabin.new()
 	cabin.rot = int(info.rot)
+	cabin.anchor = Vector2i(int(info.x), int(info.y))
 	add_child(cabin)
-	cabin.position = map.cell_to_world(anchor)
 	if not Cabin.problems.is_empty():
 		_cabin_problem = "Casa: " + ", ".join(Cabin.problems)
 		push_warning(_cabin_problem)
-	for cell in MapGenerator.cabin_cells(anchor, cabin.rot):
-		map.block_cell(cell)
-	print("Casa en la casilla (%d, %d), con la puerta hacia %s" % [anchor.x, anchor.y, "+Z (diagonal abajo izquierda)" if cabin.rot == 0 else "+X (diagonal abajo derecha)"])
+	for cell in cabin.blocked_cells():
+		map.block_path_cell(cell)
+	map.block_path_cell(cabin.door_cell())  # empieza cerrada
+	cabin.register_collisions(map)
+	map.ground_height_source = cabin.ground_height
+	cabin.door_changed.connect(_on_cabin_door_changed)
+	var chest := Chest.new()
+	chest.cell = cabin.chest_cell()
+	chest.loot = Cabin.CHEST_LOOT.duplicate()
+	add_child(chest)
+	chest.position = cabin.chest_position()
+	chest.rotation_degrees.y = cabin.chest_degrees()
+	chests.append(chest)
+	map.add_circle(chest.position.x, chest.position.z, CHEST_RADIUS)
+	print("Casa en la casilla (%d, %d), con la puerta hacia %s" % [cabin.anchor.x, cabin.anchor.y, "+Z (diagonal abajo izquierda)" if cabin.rot == 0 else "+X (diagonal abajo derecha)"])
+
+
+## La puerta de la casa se abrió o se cerró: su casilla deja de bloquear o vuelve a bloquear.
+func _on_cabin_door_changed(open: bool) -> void:
+	map.enable_box("casa_puerta", not open)
+	if open:
+		map.unblock_path_cell(cabin.door_cell())
+	else:
+		map.block_path_cell(cabin.door_cell())
+
+
+## Clic sobre la puerta de la casa: abre o cierra, si estás cerca. No se cierra con alguien parado en la puerta.
+func interact_cabin_door() -> void:
+	var door := cabin.door_position()
+	if Vector2(player.position.x, player.position.z).distance_to(Vector2(door.x, door.z)) > CABIN_DOOR_RANGE:
+		hud.flash_message("Acercate a la puerta")
+		return
+	if cabin.is_open:
+		var cell_center := map.cell_to_world(cabin.door_cell())
+		for node in get_tree().get_nodes_in_group(&"actors"):
+			var actor := node as Actor
+			if actor.stats.is_alive() and Vector2(actor.position.x, actor.position.z).distance_to(Vector2(cell_center.x, cell_center.z)) < CABIN_DOOR_CLEARANCE:
+				hud.flash_message("Hay alguien en la puerta")
+				return
+		cabin.close_door()
+		hud.flash_message("Cerrás la puerta", 1.0)
+	else:
+		cabin.open_door()
+		hud.flash_message("Abrís la puerta", 1.0)
+
+
+## ¿El mouse apunta a la puerta de la casa?
+func _door_under_mouse() -> bool:
+	if cabin == null or Cabin.model_path() == "":
+		return false
+	var mouse := get_viewport().get_mouse_position()
+	var origin := camera.project_ray_origin(mouse)
+	var normal := camera.project_ray_normal(mouse)
+	var center := cabin.door_position()
+	var closest := origin + normal * (center - origin).dot(normal)
+	return closest.distance_to(center) < 0.8
 
 
 ## Puerta de troncos del mapa procedural: cierra el único paso al jefe final.
@@ -187,6 +245,12 @@ func _killed_intermediates() -> int:
 
 
 ## Se abre cuando el jugador está cerca y la puerta está desbloqueada; si no, avisa "Sellada (n/2)".
+## Con el héroe bajo el techo de la casa (piso, puerta o porche), techo, paredes y puerta se ven transparentes.
+func _update_cabin() -> void:
+	if cabin != null:
+		cabin.set_inside(cabin.is_roofed(player.position))
+
+
 func _update_door() -> void:
 	if door == null or door.is_open or door.is_opening:
 		return
@@ -210,7 +274,8 @@ func _spawn_chests(data: GameData) -> void:
 		add_child(chest)
 		chest.position = map.cell_to_world(chest.cell)
 		chest.rotation_degrees.y = float(row.get("rotacion", 0))
-		map.block_cell(chest.cell)
+		map.block_path_cell(chest.cell)
+		map.add_circle(chest.position.x, chest.position.z, CHEST_RADIUS)
 		chests.append(chest)
 
 
@@ -257,6 +322,9 @@ func _spawn_procedural(data: GameData) -> void:
 	var taken := {}
 	for cell in _extra_cells:
 		taken[cell] = true
+	if cabin != null:
+		for cell in CabinLayout.footprint(cabin.anchor, cabin.rot):  # ningún monstruo nace dentro de la casa
+			taken[cell] = true
 	for camp: Dictionary in map_data.camps:
 		var depth: float = camp.depth
 		var base := MapGenerator.level_for_camp(depth, int(camp.steps), float(map_data.door.depth))
@@ -310,6 +378,8 @@ func _process(delta: float) -> void:
 		return
 	_follow_camera()
 	_update_door()
+	_update_cabin()
+	_update_collision_view(delta)
 	_explore()
 	_exploration_timer += delta
 	if _exploration_timer >= 3.0:
@@ -376,6 +446,8 @@ func _unhandled_input(event: InputEvent) -> void:
 					var chest := _pick(chests, 0.3) as Chest
 					if chest:
 						interact(chest)
+					elif _door_under_mouse():
+						interact_cabin_door()
 					else:
 						var point := _pick(save_points, 0.8) as SavePoint
 						if point:
@@ -406,10 +478,40 @@ func _unhandled_input(event: InputEvent) -> void:
 				_toggle_rest()
 			KEY_C:
 				hud.toggle_stats()
+			KEY_F3:
+				_toggle_collision_view()
 			KEY_M:
 				hud.toggle_map()
 			KEY_R:
 				_revive_player()
+
+
+func _toggle_collision_view() -> void:
+	if _collision_view != null:
+		_collision_view.queue_free()
+		_collision_view = null
+		hud.flash_message("Colisiones ocultas", 1.0)
+		return
+	_collision_view = MeshInstance3D.new()
+	var material := StandardMaterial3D.new()
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.vertex_color_use_as_albedo = true
+	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	material.no_depth_test = true
+	material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_collision_view.material_override = material
+	add_child(_collision_view)
+	_collision_timer = 0.0
+	hud.flash_message("Colisiones visibles (naranja: árboles, rocas y cofres; rojo: casa; violeta: muros). F3 para ocultar", 2.5)
+
+
+func _update_collision_view(delta: float) -> void:
+	if _collision_view == null:
+		return
+	_collision_timer -= delta
+	if _collision_timer <= 0.0:
+		_collision_timer = 0.25
+		_collision_view.mesh = map.build_collision_mesh(player.position, 24)
 
 
 func _toggle_rest() -> void:
@@ -581,7 +683,8 @@ func _enemy_under_mouse() -> Enemy:
 
 
 func _follow_camera() -> void:
-	camera.position = player.position + camera.transform.basis.z * 25.0
+	# La cámara sigue al héroe sobre el suelo: al subir la rampa no se corre sola, el héroe sube en pantalla.
+	camera.position = Vector3(player.position.x, 0.0, player.position.z) + camera.transform.basis.z * 25.0
 
 
 func _on_damaged(actor: Actor, amount: int, crit: bool, boosted: bool) -> void:

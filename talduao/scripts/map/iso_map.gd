@@ -34,6 +34,12 @@ const ROCK_MODELS := [
 const ROCK_FIT := 1.15
 const ROCK_FIT_WEIGHT := 0.75  ## 0 = tamaño original del modelo, 1 = todas del mismo ancho
 const ROCK_VARIATION := 0.15
+## Colisión de árboles y rocas: un círculo en la base. Árbol: la mediana del radio de los vértices del 12 %
+## inferior del modelo (sin escala; se multiplica por la del árbol al ponerlo), entre TRUNK_MIN y TRUNK_MAX. Roca: casi el radio de la propia roca (ROCK_BODY = 0,9 de su medio ancho).
+const TRUNK_BAND := 0.12
+const TRUNK_MIN := 0.1
+const TRUNK_MAX := 1.5
+const ROCK_BODY := 0.9
 const FOREST_CHUNK := 20  ## el bosque se dibuja por sectores de 20 x 20 casillas (solo se dibuja el que se ve)
 const TERRAIN_SHADER := preload("res://assets/shaders/terrain.gdshader")
 const GRASS_TEX := preload("res://assets/models/terrain/Pasto.png")
@@ -43,7 +49,11 @@ const DIRT_TEX := preload("res://assets/models/terrain/Tierra.png")
 var map_name := ""
 var size := Vector2i.ZERO
 var player_spawn := Vector2i.ZERO
-var _blocked := {}  # casillas ocupadas por cofres, etc.
+var _blocked := {}  # casillas ocupadas por cofres, santuarios, la puerta de troncos: bloquean cuerpos y caminos
+var _path_only := {}  # casillas que solo estorban a los caminos (A*): la casa y los cofres; sus cuerpos son círculos o cajas
+var _circles := {}  # casilla -> [Vector3(x, z, radio)]: bases de árboles, rocas y cofres
+var _circle_list := PackedVector3Array()
+var _boxes := {}  # id -> {center: Vector2, half: Vector2, yaw: float, on: bool, reach: float}
 var safe_zones: Array[Rect2i] = []  # sin dibujo: solo reglas
 var _rows: Array = []
 var _tree_spots: Array = []  # troncos de los árboles dibujados (los da el generador; si faltan, se calculan)
@@ -111,6 +121,14 @@ func nearest_free(wanted: Vector2i, taken: Dictionary) -> Vector2i:
 	return wanted
 
 
+## Altura del suelo en un punto: 0, salvo donde hay una casa con rampa y piso elevado (la define quien la agrega).
+var ground_height_source := Callable()
+
+
+func ground_height(pos: Vector3) -> float:
+	return ground_height_source.call(pos) if ground_height_source.is_valid() else 0.0
+
+
 func is_safe(pos: Vector3) -> bool:
 	var cell := world_to_cell(pos)
 	for zone in safe_zones:
@@ -119,19 +137,141 @@ func is_safe(pos: Vector3) -> bool:
 	return false
 
 
+## Casilla libre para los CAMINOS (A*): cuenta todo lo que ocupa casillas, también el bosque y la casa. Los
+## cuerpos usan `fits`, que solo choca con muros, círculos (árboles, rocas, cofres) y cajas (la casa).
 func is_walkable(cell: Vector2i) -> bool:
 	if cell.x < 0 or cell.y < 0 or cell.x >= size.x or cell.y >= size.y:
 		return false
-	return not BLOCKING.has(_rows[cell.y][cell.x]) and not _blocked.has(cell)
+	return not BLOCKING.has(_rows[cell.y][cell.x]) and not _blocked.has(cell) and not _path_only.has(cell)
+
+
+## Casilla que frena a un cuerpo sí o sí: fuera del mapa, muro "#" o algo puesto con block_cell.
+func _is_solid(cell: Vector2i) -> bool:
+	if cell.x < 0 or cell.y < 0 or cell.x >= size.x or cell.y >= size.y:
+		return true
+	return _rows[cell.y][cell.x] == "#" or _blocked.has(cell)
+
+
+## Solo estorba a los caminos (los cuerpos chocan con círculos o cajas puestos aparte).
+func block_path_cell(cell: Vector2i) -> void:
+	_path_only[cell] = true
+	_astar.set_point_solid(cell, true)
+
+
+func unblock_path_cell(cell: Vector2i) -> void:
+	_path_only.erase(cell)
+	if not BLOCKING.has(terrain_at(cell)) and not _blocked.has(cell):
+		_astar.set_point_solid(cell, false)
+
+
+## Círculo de colisión (base de un árbol, una roca, un cofre).
+func add_circle(x: float, z: float, radius: float) -> void:
+	var key := Vector2i(floori(x), floori(z))
+	if not _circles.has(key):
+		_circles[key] = []
+	_circles[key].append(Vector3(x, z, radius))
+	_circle_list.append(Vector3(x, z, radius))
+
+
+## Caja de colisión girada `yaw` radianes sobre Y (la casa). `half` son las medias medidas.
+func set_box(id: String, center: Vector2, half: Vector2, yaw: float, on := true) -> void:
+	_boxes[id] = {"center": center, "half": half, "yaw": yaw, "on": on, "reach": half.length()}
+
+
+func enable_box(id: String, on: bool) -> void:
+	if _boxes.has(id):
+		_boxes[id].on = on
+
+
+func _hits_obstacle(pos: Vector3, radius: float) -> bool:
+	var cell := world_to_cell(pos)
+	for dy in range(-1, 2):
+		for dx in range(-1, 2):
+			var list: Variant = _circles.get(Vector2i(cell.x + dx, cell.y + dy))
+			if list == null:
+				continue
+			for circle: Vector3 in list:
+				var reach: float = circle.z + radius
+				if (pos.x - circle.x) * (pos.x - circle.x) + (pos.z - circle.y) * (pos.z - circle.y) < reach * reach:
+					return true
+	for id: String in _boxes:
+		var box: Dictionary = _boxes[id]
+		if not box.on:
+			continue
+		var offset := Vector2(pos.x, pos.z) - box.center as Vector2
+		if offset.length() > box.reach + radius:
+			continue
+		var local := Basis(Vector3.UP, box.yaw).inverse() * Vector3(offset.x, 0.0, offset.y)
+		var half: Vector2 = box.half
+		var near := Vector2(clampf(local.x, -half.x, half.x), clampf(local.z, -half.y, half.y))
+		if Vector2(local.x, local.z).distance_squared_to(near) < radius * radius:
+			return true
+	return false
+
+
+## Malla de depuración (F3) de lo que frena a un cuerpo, alrededor de `center`: círculos naranja (bases de
+## árboles, rocas y cofres), cajas rojas (la casa) y casillas violetas (muros y cosas puestas con block_cell).
+func build_collision_mesh(center: Vector3, radius: int) -> ArrayMesh:
+	var vertices := PackedVector3Array()
+	var colors := PackedColorArray()
+	var indices := PackedInt32Array()
+	var height := 0.05  ## los círculos y las casillas van pegados al suelo; las cajas de la casa, sobre el piso (0,75)
+	var middle := world_to_cell(center)
+	var reach := float(radius)
+	for y in range(maxi(middle.y - radius, 0), mini(middle.y + radius + 1, size.y)):
+		for x in range(maxi(middle.x - radius, 0), mini(middle.x + radius + 1, size.x)):
+			if _is_solid(Vector2i(x, y)):
+				_debug_quad(vertices, colors, indices, [Vector3(x + 0.04, height, y + 0.04), Vector3(x + 0.96, height, y + 0.04), Vector3(x + 0.96, height, y + 0.96), Vector3(x + 0.04, height, y + 0.96)], Color(0.7, 0.2, 1.0, 0.4))
+	for circle in _circle_list:
+		if absf(circle.x - center.x) > reach or absf(circle.y - center.z) > reach:
+			continue
+		var base := vertices.size()
+		vertices.append(Vector3(circle.x, height, circle.y))
+		for k in 24:
+			var angle := TAU * k / 24.0
+			vertices.append(Vector3(circle.x + cos(angle) * circle.z, height, circle.y + sin(angle) * circle.z))
+		for k in 24:
+			indices.append_array([base, base + 1 + k, base + 1 + (k + 1) % 24])
+		for k in 25:
+			colors.append(Color(1.0, 0.55, 0.1, 0.5))
+	for id: String in _boxes:
+		var box: Dictionary = _boxes[id]
+		if not box.on or box.center.distance_to(Vector2(center.x, center.z)) > reach:
+			continue
+		var turn := Basis(Vector3.UP, box.yaw)
+		var corners := []
+		for sign_pair in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:
+			var local := Vector3(sign_pair.x * box.half.x, 0.0, sign_pair.y * box.half.y)
+			var point: Vector3 = turn * local
+			corners.append(Vector3(box.center.x + point.x, 0.78, box.center.y + point.z))
+		_debug_quad(vertices, colors, indices, corners, Color(1.0, 0.15, 0.1, 0.55))
+	var mesh := ArrayMesh.new()
+	if vertices.is_empty():
+		return mesh
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = vertices
+	arrays[Mesh.ARRAY_COLOR] = colors
+	arrays[Mesh.ARRAY_INDEX] = indices
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return mesh
+
+
+func _debug_quad(vertices: PackedVector3Array, colors: PackedColorArray, indices: PackedInt32Array, corners: Array, color: Color) -> void:
+	var base := vertices.size()
+	for corner: Vector3 in corners:
+		vertices.append(corner)
+		colors.append(color)
+	indices.append_array([base, base + 1, base + 2, base, base + 2, base + 3])
 
 
 ## Un cuerpo de ese radio entra en la posición sin tocar obstáculos.
 func fits(pos: Vector3, radius: float) -> bool:
 	for dx in [-radius, radius]:
 		for dz in [-radius, radius]:
-			if not is_walkable(world_to_cell(pos + Vector3(dx, 0.0, dz))):
+			if _is_solid(world_to_cell(pos + Vector3(dx, 0.0, dz))):
 				return false
-	return true
+	return not _hits_obstacle(pos, radius)
 
 
 ## Movimiento directo: si choca, se desliza por el eje que quede libre.
@@ -147,11 +287,9 @@ func slide(from: Vector3, step: Vector3, radius: float) -> Vector3:
 ## Línea libre para un cuerpo con un radio dado (se muestrea en pasos cortos).
 func has_clear_line(from: Vector3, to: Vector3, radius := 0.3) -> bool:
 	var delta := to - from
-	var side := Vector3(-delta.z, 0.0, delta.x).normalized() * radius
 	var steps := maxi(ceili(delta.length() / 0.2), 1)
 	for i in steps + 1:
-		var p := from + delta * (float(i) / steps)
-		if not (is_walkable(world_to_cell(p + side)) and is_walkable(world_to_cell(p - side))):
+		if not fits(from + delta * (float(i) / steps), radius):
 			return false
 	return true
 
@@ -204,17 +342,19 @@ func _build_visuals() -> void:
 				"R":
 					if rock_variants.is_empty():
 						_add_box(Vector3(0.8, 0.55, 0.7), center + Vector3(0, 0.27, 0), Color("8d8d8d"), 0.5)
+						add_circle(center.x, center.z, 0.4)
 					else:
 						rock_spots.append(Vector2i(x, y))
 				"T":
 					if tree_variants.is_empty():
 						_add_box(Vector3(0.25, 0.8, 0.25), center + Vector3(0, 0.4, 0), Color("5c3d22"))
 						_add_cone(center + Vector3(0, 1.35, 0))
+						add_circle(center.x, center.z, 0.3)
 	if not tree_variants.is_empty():
 		var spots: Array = _tree_spots if not _tree_spots.is_empty() else Forest.spots(_rows)
-		_scatter(tree_variants, spots, TREE_VARIATION, 0.12, 0)
+		_scatter(tree_variants, spots, TREE_VARIATION, 0.12, 0, true)
 	if not rock_variants.is_empty():
-		_scatter(rock_variants, rock_spots, ROCK_VARIATION, 0.08, 31337)
+		_scatter(rock_variants, rock_spots, ROCK_VARIATION, 0.08, 31337, true)
 	_build_ground()
 	_flush_batches()
 
@@ -236,14 +376,37 @@ func _load_variants(paths: Array, tree: bool) -> Array:
 			continue
 		var box := mesh.get_aabb().size
 		var width := maxf(maxf(box.x, box.z), 0.01)
-		var variant := {"mesh": mesh, "material": null}
+		var variant := {"mesh": mesh, "material": null, "foot": Vector2.ZERO, "radius": 0.3}
 		if tree:
+			var base := _trunk_circle(mesh)
+			variant.foot = base.center
+			variant.radius = clampf(base.radius, TRUNK_MIN, TRUNK_MAX)
 			variant.scale = minf(clampf(TREE_WIDTH / width, TREE_MIN_SCALE, TREE_MAX_SCALE), TREE_MAX_HEIGHT / maxf(box.y, 0.01))
 			variant.material = _tree_material(mesh, path)
 		else:
 			variant.scale = lerpf(1.0, ROCK_FIT / width, ROCK_FIT_WEIGHT)
+			var box_aabb := mesh.get_aabb()
+			variant.foot = Vector2(box_aabb.get_center().x, box_aabb.get_center().z)
+			variant.radius = (box_aabb.size.x + box_aabb.size.z) * 0.25 * ROCK_BODY
 		variants.append(variant)
 	return variants
+
+
+## Círculo de la base del tronco (espacio del modelo, sin escala). Los pinos tienen raíces y faldones que se
+## abren mucho abajo, así que el radio es la mediana de la distancia al eje de los vértices del TRUNK_BAND
+## inferior del modelo (no el máximo, que mediría la copa baja).
+func _trunk_circle(mesh: Mesh) -> Dictionary:
+	var box := mesh.get_aabb()
+	var low := box.position.y + box.size.y * TRUNK_BAND
+	var radii: Array = []
+	for surface in mesh.get_surface_count():
+		for vertex: Vector3 in mesh.surface_get_arrays(surface)[Mesh.ARRAY_VERTEX]:
+			if vertex.y <= low:
+				radii.append(Vector2(vertex.x, vertex.z).length())
+	if radii.is_empty():
+		return {"center": Vector2.ZERO, "radius": 0.3}
+	radii.sort()
+	return {"center": Vector2.ZERO, "radius": radii[radii.size() / 2]}
 
 
 ## Material del árbol. El modelo se pinta con color de vértice (en Blender, material Mat_Pino_VC): se
@@ -264,7 +427,7 @@ func _tree_material(mesh: Mesh, path: String) -> StandardMaterial3D:
 ## Pone un modelo en cada casilla de `spots`, eligiendo la variante, el giro y el tamaño por la posición
 ## (el mismo mapa se ve igual en cada partida). Se agrupan en sectores de FOREST_CHUNK casillas, uno por
 ## variante, para que la tarjeta gráfica no dibuje los que quedan fuera de la pantalla.
-func _scatter(variants: Array, spots: Array, variation: float, jitter: float, salt: int) -> void:
+func _scatter(variants: Array, spots: Array, variation: float, jitter: float, salt: int, collide := false) -> void:
 	var groups := {}  # [sector, variante] -> transformaciones
 	var rng := RandomNumberGenerator.new()
 	for cell: Vector2i in spots:
@@ -277,6 +440,10 @@ func _scatter(variants: Array, spots: Array, variation: float, jitter: float, sa
 		if not groups.has(key):
 			groups[key] = []
 		groups[key].append(Transform3D(basis, cell_to_world(cell) + offset))
+		if collide:  # círculo en la base: el centro y el radio medidos en el modelo, con su tamaño y giro
+			var foot: Vector3 = basis * Vector3(variants[index].foot.x, 0.0, variants[index].foot.y)
+			var spot := cell_to_world(cell) + offset + foot
+			add_circle(spot.x, spot.z, variants[index].radius * model_scale)
 	for key: Array in groups:
 		var variant: Dictionary = variants[key[1]]
 		var transforms: Array = groups[key]

@@ -2,12 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bbjas0qdtraj1"
-valid=false
+uid="uid://bhwyykliqqkda"
+path="res://.godot/imported/T_Puerta.jpg-7a6baa73f6912f087feb313706adbeac.ctex"
+metadata={
+"vram_texture": false
+}
 
 [deps]
 
 source_file="res://assets/textures/casa/T_Puerta.jpg"
+dest_files=["res://.godot/imported/T_Puerta.jpg-7a6baa73f6912f087feb313706adbeac.ctex"]
 
 [params]
 
