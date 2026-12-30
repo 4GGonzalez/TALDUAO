@@ -58,6 +58,10 @@ const TRUNK_MAX := 1.5
 const ROCK_BODY := 0.9
 const FOREST_CHUNK := 20  ## el bosque se dibuja por sectores de 20 x 20 casillas (solo se dibuja el que se ve)
 const TERRAIN_SHADER := preload("res://assets/shaders/terrain.gdshader")
+const WIND_SHADER := preload("res://assets/shaders/viento.gdshader")
+const WIND_GRASS := {"breeze": 0.05, "gust": 0.35, "still": 0.0, "power": 1.6}  ## pasto: se mece entero, más en la punta
+const WIND_TREE := {"breeze": 0.04, "gust": 0.22, "still": 0.3, "power": 2.2}  ## árboles: el tronco casi quieto, se mueve la copa
+static var wind_strength := 1.0  ## 0 = sin viento
 const GRASS_TEX := preload("res://assets/models/terrain/Pasto.png")
 const EDGE_TEX := preload("res://assets/models/terrain/TierraPasto.png")
 const DIRT_TEX := preload("res://assets/models/terrain/Tierra.png")
@@ -391,19 +395,29 @@ func _build_visuals() -> void:
 
 ## Material del pasto. Si el modelo trae su propio material con textura (exportado desde Blender con la imagen
 ## dentro del .glb) se usa ese, a doble cara y sin brillo; si no, el color de vértice de antes con un tinte oliva.
-func _grass_material(mesh: Mesh, path: String) -> StandardMaterial3D:
+func _grass_material(mesh: Mesh, path: String) -> ShaderMaterial:
 	var own := mesh.surface_get_material(0) as StandardMaterial3D if mesh.get_surface_count() > 0 else null
 	if own != null and own.albedo_texture != null:
-		var material := own.duplicate() as StandardMaterial3D
-		material.cull_mode = BaseMaterial3D.CULL_DISABLED
-		material.roughness = 1.0
-		material.metallic = 0.0
-		material.metallic_specular = 0.0
-		material.vertex_color_use_as_albedo = false
-		material.albedo_color = GRASS_TEXTURE_TINT
+		var material := _wind_material(mesh, WIND_GRASS)
+		material.set_shader_parameter("use_texture", true)
+		material.set_shader_parameter("albedo_tex", own.albedo_texture)
+		material.set_shader_parameter("tint", GRASS_TEXTURE_TINT)
 		return material
-	var material := _tree_material(mesh, path)
-	material.albedo_color = GRASS_TINT
+	var material := _tree_material(mesh, path, WIND_GRASS)
+	material.set_shader_parameter("tint", GRASS_TINT)
+	return material
+
+
+## Material con viento: mismo aspecto que un StandardMaterial3D sin brillo, más el vaivén (viento.gdshader).
+func _wind_material(mesh: Mesh, config: Dictionary) -> ShaderMaterial:
+	var material := ShaderMaterial.new()
+	material.shader = WIND_SHADER
+	material.set_shader_parameter("model_height", maxf(mesh.get_aabb().end.y, 0.01))
+	material.set_shader_parameter("breeze", config.breeze)
+	material.set_shader_parameter("gust", config.gust)
+	material.set_shader_parameter("still_part", config.still)
+	material.set_shader_parameter("bend_power", config.power)
+	material.set_shader_parameter("strength", wind_strength)
 	return material
 
 
@@ -507,15 +521,14 @@ func _trunk_circle(mesh: Mesh) -> Dictionary:
 ## Material del árbol. El modelo se pinta con color de vértice (en Blender, material Mat_Pino_VC): se
 ## activa a mano para no depender de cómo lo importe cada Godot. Si la malla importada no trae colores,
 ## se pinta de verde para que no quede blanca.
-func _tree_material(mesh: Mesh, path: String) -> StandardMaterial3D:
-	var material := StandardMaterial3D.new()
-	material.roughness = 1.0
-	material.cull_mode = BaseMaterial3D.CULL_DISABLED
+func _tree_material(mesh: Mesh, path: String, config: Dictionary = WIND_TREE) -> ShaderMaterial:
+	var material := _wind_material(mesh, config)
 	if mesh.surface_get_format(0) & Mesh.ARRAY_FORMAT_COLOR != 0:
-		material.vertex_color_use_as_albedo = true
+		material.set_shader_parameter("use_vertex_color", true)
 	else:
 		push_warning("La malla de %s no trae colores de vértice: se pinta de verde" % path)
-		material.albedo_color = Color("2f5d2b")
+		material.set_shader_parameter("use_vertex_color", false)
+		material.set_shader_parameter("tint", Color("2f5d2b"))
 	return material
 
 
