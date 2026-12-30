@@ -24,6 +24,7 @@ const GRASS_WEIGHTS := [0.40, 0.30, 0.15, 0.15]  ## chico, mediano, grande, con 
 const GRASS_SCALE := 2.0  ## los modelos son muy chicos (0,4 de ancho): se agrandan
 const GRASS_VARIATION := 0.25
 const GRASS_TINT := Color(0.80, 0.88, 0.72)  ## oliva, como el césped del terreno
+const GRASS_TEXTURE_TINT := Color(1.0, 1.0, 1.0)  ## multiplica la textura del pasto (1 = sin cambios)
 const TREE_MODELS := [
 	"res://assets/models/arbol0.glb",
 	"res://assets/models/arbol1.glb",
@@ -388,6 +389,24 @@ func _build_visuals() -> void:
 	_flush_batches()
 
 
+## Material del pasto. Si el modelo trae su propio material con textura (exportado desde Blender con la imagen
+## dentro del .glb) se usa ese, a doble cara y sin brillo; si no, el color de vértice de antes con un tinte oliva.
+func _grass_material(mesh: Mesh, path: String) -> StandardMaterial3D:
+	var own := mesh.surface_get_material(0) as StandardMaterial3D if mesh.get_surface_count() > 0 else null
+	if own != null and own.albedo_texture != null:
+		var material := own.duplicate() as StandardMaterial3D
+		material.cull_mode = BaseMaterial3D.CULL_DISABLED
+		material.roughness = 1.0
+		material.metallic = 0.0
+		material.metallic_specular = 0.0
+		material.vertex_color_use_as_albedo = false
+		material.albedo_color = GRASS_TEXTURE_TINT
+		return material
+	var material := _tree_material(mesh, path)
+	material.albedo_color = GRASS_TINT
+	return material
+
+
 ## Reparte el pasto decorativo (se llama una vez que la casa y lo demás ya ocuparon sus casillas).
 ## `excluded`: casillas donde no va pasto (la casa y su entorno). Sin colisión: no cambia los caminos.
 func build_grass(excluded: Dictionary) -> void:
@@ -402,9 +421,7 @@ func build_grass(excluded: Dictionary) -> void:
 		instance.free()
 		if mesh == null:
 			return
-		var material := _tree_material(mesh, path)
-		material.albedo_color = GRASS_TINT
-		variants.append({"mesh": mesh, "material": material})
+		variants.append({"mesh": mesh, "material": _grass_material(mesh, path)})
 	var groups := {}
 	var rng := RandomNumberGenerator.new()
 	grass_count = 0
