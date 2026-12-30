@@ -5,6 +5,13 @@ extends Node3D
 const MAP_PATH := "res://data/maps/map_01.json"
 const PICK_RADIUS := 0.6  # en unidades del mundo
 const INTERACT_RANGE := 2.2
+## Luz y ambiente: todos los valores juntos para equilibrar suelo, pasto y árboles.
+const SUN_ANGLE := Vector2(-38, 35)
+const SUN_COLOR := Color("ffe4be")
+const SUN_ENERGY := 1.4
+const AMBIENT_COLOR := Color("8da3c8")
+const AMBIENT_ENERGY := 0.9
+const EXPOSURE := 1.1
 const CHEST_RADIUS := 0.45  ## círculo de colisión de un cofre
 const CABIN_DOOR_RANGE := 3.0  ## distancia desde la que se abre o cierra la puerta de la casa
 const CABIN_DOOR_CLEARANCE := 0.9  ## con alguien más cerca de la casilla de la puerta, no se cierra
@@ -60,7 +67,9 @@ func _ready() -> void:
 		map.player_spawn = data.spawn_cell
 	elif not _build_procedural_map():
 		return
-	_build_environment()
+	_build_environment(data.visual)
+	Actor.player_brightness = float(data.visual.get("brillo_personajes", 1.0))
+	Actor.enemy_brightness = float(data.visual.get("brillo_enemigos", 1.0))
 	add_child(player)
 	player_template = data.characters["guerrero"]
 	player.setup(map, player_template, Color("2f6fd6"), 1.0)
@@ -76,6 +85,7 @@ func _ready() -> void:
 	for potion: Dictionary in data.potions:
 		potion_keys[OS.find_keycode_from_string(String(potion.tecla))] = potion.id
 	_spawn_cabin(data)  # antes que lo demás: bloquea sus casillas
+	_spawn_grass()
 	_spawn_save_points(data)
 	player.position = _revive_position()
 	player.damaged.connect(_on_damaged)
@@ -99,6 +109,7 @@ func _ready() -> void:
 		exploration.load_file(EXPLORATION_PATH)
 	if dark_map:
 		add_child(fog)
+		fog.soft_edge = float(data.visual.get("niebla_borde", 4.5))
 		fog.setup(camera, exploration, light_radius)
 	player.enemies = enemies
 	_follow_camera()
@@ -486,6 +497,15 @@ func _unhandled_input(event: InputEvent) -> void:
 				_revive_player()
 
 
+## Pasto decorativo, salvo en la casa y a 2 casillas a su alrededor.
+func _spawn_grass() -> void:
+	var excluded := {}
+	if cabin != null:
+		for cell in CabinLayout.footprint(cabin.anchor, cabin.rot, 2):
+			excluded[cell] = true
+	map.build_grass(excluded)
+
+
 func _toggle_collision_view() -> void:
 	if _collision_view != null:
 		_collision_view.queue_free()
@@ -764,17 +784,43 @@ func _make_label(font_size: int) -> Label3D:
 	return label
 
 
-func _build_environment() -> void:
+## Luz y ambiente. `v` es la hoja Visual del Excel; lo que falte usa los valores por defecto de arriba.
+func _build_environment(v: Dictionary) -> void:
+	# Sol cálido en ángulo más bajo para dar volumen y sombras marcadas
 	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-55, 15, 0)
+	sun.rotation_degrees = Vector3(float(v.get("sol_angulo_x", SUN_ANGLE.x)), float(v.get("sol_angulo_y", SUN_ANGLE.y)), 0)
+	sun.light_color = Color(str(v.get("sol_color", SUN_COLOR.to_html(false))))
+	sun.light_energy = float(v.get("sol_energia", SUN_ENERGY))
 	sun.shadow_enabled = true
+	sun.shadow_opacity = 0.72
+	sun.shadow_blur = 1.5
+	sun.shadow_bias = 0.03
+	sun.shadow_normal_bias = 1.5
+	# Modo ortogonal: aprovecha mejor el mapa de sombras con la cámara isométrica
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+	sun.directional_shadow_max_distance = 45.0
 	add_child(sun)
+
 	var env := Environment.new()
 	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color("14161c")
+	env.background_color = Color("10151c")
+	# Ambiente frío para que las sombras tengan contraste real
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color("9aa4c0")
-	env.ambient_light_energy = 0.6
+	env.ambient_light_color = Color(str(v.get("ambiente_color", AMBIENT_COLOR.to_html(false))))
+	env.ambient_light_energy = float(v.get("ambiente_energia", AMBIENT_ENERGY))
+	# Tone mapping y corrección sutil de color (compatible con gl_compatibility)
+	env.tonemap_mode = Environment.TONE_MAPPER_ACES
+	env.tonemap_exposure = float(v.get("exposicion", EXPOSURE))
+	env.adjustment_enabled = true
+	env.adjustment_brightness = 1.0
+	env.adjustment_contrast = float(v.get("contraste", 1.08))
+	env.adjustment_saturation = float(v.get("saturacion", 0.9))
+	# Glow muy sutil (resalta bolas de fuego y santuarios sin quemar blancos)
+	env.glow_enabled = true
+	env.glow_intensity = float(v.get("glow_intensidad", 0.35))
+	env.glow_strength = 0.85
+	env.glow_bloom = 0.04
+	env.glow_hdr_threshold = 1.15
 	var world := WorldEnvironment.new()
 	world.environment = env
 	add_child(world)

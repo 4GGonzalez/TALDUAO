@@ -51,6 +51,8 @@ if missing:
     sys.exit(1)
 data = {name: table(wb[sheet]) for sheet, name in SHEETS.items()}
 data["reglas"] = rules(wb["Reglas"])
+if "Visual" in wb.sheetnames:  # luz, ambiente y brillo de personajes; opcional
+    data["visual"] = rules(wb["Visual"])
 abilities = table(wb["Habilidades"])
 effects = table(wb["EfectosHabilidad"])
 

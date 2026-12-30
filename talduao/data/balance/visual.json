@@ -1,0 +1,15 @@
+{
+ "sol_energia": 1.4,
+ "sol_angulo_x": -38,
+ "sol_angulo_y": 35,
+ "sol_color": "ffe4be",
+ "ambiente_energia": 1.2,
+ "ambiente_color": "8da3c8",
+ "exposicion": 1.1,
+ "contraste": 1.08,
+ "saturacion": 0.9,
+ "glow_intensidad": 0.35,
+ "niebla_borde": 4.5,
+ "brillo_personajes": 0.75,
+ "brillo_enemigos": 0.75
+}

@@ -12,7 +12,7 @@ uniform sampler2D explored_tex : filter_linear, repeat_disable;
 uniform vec2 map_size;
 uniform vec3 player_pos;
 uniform float light_radius = 7.0;
-uniform float soft_edge = 1.5;
+uniform float soft_edge = 4.5;
 uniform float dim_level = 0.45;
 void vertex() {
 	POSITION = vec4(VERTEX.xy, 1.0, 1.0);
@@ -24,14 +24,15 @@ void fragment() {
 	view.xyz /= view.w;
 	vec3 world = (INV_VIEW_MATRIX * vec4(view.xyz, 1.0)).xyz;
 	float explored = texture(explored_tex, world.xz / map_size).r;
-	float light = clamp((light_radius - distance(world.xz, player_pos.xz)) / soft_edge, 0.0, 1.0);
+	float light = smoothstep(0.0, 1.0, clamp((light_radius - distance(world.xz, player_pos.xz)) / soft_edge, 0.0, 1.0));  // borde largo y suave, sin círculo marcado
 	float visible = max(explored * dim_level, light);
-	ALBEDO = vec3(0.01, 0.01, 0.02);
+	ALBEDO = vec3(0.03, 0.045, 0.07);
 	ALPHA = 1.0 - visible;
 }
 """
 
 var light_radius := 7.0
+var soft_edge := 4.5  ## ancho (casillas) del borde suave de la luz; sale de la hoja Visual
 var _image: Image
 var _texture: ImageTexture
 var _material := ShaderMaterial.new()
@@ -55,6 +56,7 @@ func setup(camera: Camera3D, exploration: Exploration, radius: float) -> void:
 	_material.set_shader_parameter("explored_tex", _texture)
 	_material.set_shader_parameter("map_size", Vector2(exploration.size))
 	_material.set_shader_parameter("light_radius", radius)
+	_material.set_shader_parameter("soft_edge", soft_edge)
 	_quad = MeshInstance3D.new()
 	_quad.mesh = QuadMesh.new()
 	(_quad.mesh as QuadMesh).size = Vector2(2, 2)

@@ -9,7 +9,11 @@ signal door_changed(open: bool)
 
 const MODEL := "res://assets/models/casa_abandonada_lite.glb"
 const FADE_SHADER := preload("res://assets/shaders/cabin_fade.gdshader")
-const FADE_TIME := 0.35  ## segundos en volverse transparente o volver a verse
+const FADE_TIME := 0.18  ## segundos en desaparecer o volver a verse (en el medio se ve punteado)
+const LAMP_COLOR := Color("ffbe6b")  ## luz cálida de una lámpara dentro de la casa
+const LAMP_ENERGY := 1.6
+const LAMP_RANGE := 7.0
+const LAMP_POSITION := Vector3(-0.6, 2.0, 1.1)  ## en coordenadas del modelo, bajo el techo
 const DOOR_ANIMATION := &"Abrir_puerta"
 const DOOR_CENTER := Vector3(1.86, 1.6, 1.03)  ## centro de la hoja de la puerta, en coordenadas del modelo
 ## En toda casa hay un cofre, en el rincón del fondo. Contenido: id de poción -> cantidad.
@@ -39,6 +43,7 @@ var anchor := Vector2i.ZERO  ## casilla del mapa que coincide con el centro del 
 var is_open := false  ## la puerta está abierta
 var _fade := 0.0
 var _fade_target := 0.0
+var _lamp: OmniLight3D
 var _fade_materials: Array[ShaderMaterial] = []
 var _door_player: AnimationPlayer
 
@@ -82,6 +87,14 @@ func _ready() -> void:
 	apply_textures(model)
 	_install_fade(model)
 	add_child(model)
+	_lamp = OmniLight3D.new()
+	_lamp.light_color = LAMP_COLOR
+	_lamp.omni_range = LAMP_RANGE
+	_lamp.omni_attenuation = 1.3
+	_lamp.light_energy = 0.0
+	_lamp.visible = false
+	_lamp.position = LAMP_POSITION
+	add_child(_lamp)
 	position = CabinLayout.model_position(anchor, rot)
 	rotation_degrees.y = CabinLayout.model_degrees(rot)
 	var players := model.find_children("*", "AnimationPlayer", true, false)
@@ -101,6 +114,8 @@ func _process(delta: float) -> void:
 	_fade = move_toward(_fade, _fade_target, delta / FADE_TIME)
 	for material in _fade_materials:
 		material.set_shader_parameter("fade", _fade)
+	_lamp.light_energy = LAMP_ENERGY * _fade  # la lámpara se enciende al entrar y se apaga al salir
+	_lamp.visible = _fade > 0.0
 
 
 ## Techo, paredes y puerta con el material que se vuelve transparente (la transparencia arranca en 0: se ven normales).
@@ -119,7 +134,7 @@ func _install_fade(model: Node) -> void:
 		_fade_materials.append(material)
 
 
-## Transparente (true) o normal (false): techo y paredes (la puerta se ve siempre).
+## Transparente (true) o normal (false): techo y paredes, que desaparecen (la puerta se ve siempre), y se enciende la lámpara.
 func set_inside(inside: bool) -> void:
 	_fade_target = 1.0 if inside else 0.0
 
@@ -129,6 +144,10 @@ func is_roofed(pos: Vector3) -> bool:
 	var local := to_local(pos)
 	var i := floori(local.x - CabinLayout.ORIGIN.x)
 	var j := floori(local.z - CabinLayout.ORIGIN.y)
+	# Todo el interior cuenta como "adentro", también junto a la mesa, el hogar y el cofre: así las paredes y el
+	# techo no reaparecen mientras se camina dentro de la casa.
+	if local.x > CabinLayout.FLOOR_X.x - 0.1 and local.x < CabinLayout.FLOOR_X.y + 0.1 and local.z > CabinLayout.FLOOR_Z.x - 0.1 and local.z < CabinLayout.FLOOR_Z.y + 0.1:
+		return true
 	if i < 0 or j < 0 or i >= CabinLayout.COLUMNS or j >= CabinLayout.ROWS:
 		return false
 	return CabinLayout.ROOFED.contains(String(CabinLayout.PLAN[j])[i])

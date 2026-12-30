@@ -75,6 +75,7 @@ func generate(seed_value := 0) -> Dictionary:
 	var data := _to_data(seed_value, spawn, boss, main_camps, branch_camps)
 	data["cabin"] = cabin
 	data["trees"] = trees
+	data["barrier"] = _barrier_data(seed_value)
 	return data
 
 
@@ -379,6 +380,92 @@ func _seal_barrier() -> void:
 		for offset in range(-band_half, band_half + 1):
 			var c := _cell_at(_band_pos + offset, along)
 			_grid[c.y * width + c.x] = DIRT if absi(along - _door_along) <= door_width / 2 else TREE
+
+
+## La frontera entre las dos zonas. Se separa lo lógico de lo visual:
+##  - "wall": una línea CONTINUA de casillas (4 vecinas entre sí) que ningún cuerpo atraviesa; es el cierre de
+##    verdad y no depende de los árboles. Corre dentro de la franja lógica y ondula suavemente (seno + ruido
+##    de la semilla), pero recta junto al corredor de la puerta, para empalmar con la puerta de troncos.
+##  - "band": todas las casillas de la franja lógica (para los caminos de los enemigos); no se dibujan árboles
+##    en cada una, solo los de "trees" y "rocks".
+##  - "trees" / "rocks": lo que se ve, en posiciones del mundo Vector3(x, z, escala): 1 o 2 filas escalonadas
+##    a lo largo de la línea (~18 % rocas), con desplazamiento y giro marcados, algunos sueltos a 1 a 3 casillas
+##    hacia afuera o adentro (solo sobre casillas de árbol, sin tapar caminos) y 2 rocas grandes que enmarcan
+##    la puerta.
+func _barrier_data(seed_value: int) -> Dictionary:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value + 777
+	var limit := width if _horizontal else height
+	var phase_a := rng.randf() * TAU
+	var phase_b := rng.randf() * TAU
+	var straight := door_width / 2 + 4  # casillas rectas a cada lado del corredor
+	var offsets := {}  # along -> desplazamiento (en casillas) de la línea respecto del centro de la franja
+	for along in range(1, limit - 1):
+		var gap := absf(along + 0.5 - (_door_along + 0.5)) - straight
+		var ease := clampf(gap / 6.0, 0.0, 1.0)
+		offsets[along] = (sin(along * 0.19 + phase_a) * 0.9 + sin(along * 0.47 + phase_b) * 0.4) * ease
+	var band: Array[Vector2i] = []
+	var wall: Array[Vector2i] = []
+	var previous := -1000
+	for along in range(1, limit - 1):
+		for offset in range(-band_half, band_half + 1):
+			var cell := _cell_at(_band_pos + offset, along)
+			if _grid[cell.y * width + cell.x] == TREE:
+				band.append(cell)
+		if absi(along - _door_along) <= door_width / 2:
+			previous = -1000
+			continue  # el corredor lo cierra la puerta de troncos
+		var across := floori(_band_pos + 0.5 + offsets[along])
+		var low := across if previous == -1000 else mini(across, previous)
+		var high := across if previous == -1000 else maxi(across, previous)
+		for a in range(low, high + 1):
+			wall.append(_cell_at(a, along))
+		previous = across
+	var trees: Array[Vector3] = []
+	var rocks: Array[Vector3] = []
+	var door_center := _door_along + 0.5
+	var along_pos := 1.5
+	while along_pos < limit - 1.0:
+		var gap := absf(along_pos - door_center)
+		if gap > door_width / 2.0 + 0.9:  # fuera del corredor (+ margen)
+			var rows := 1 if rng.randf() < 0.55 else 2
+			for row in rows:
+				var line := _band_pos + 0.5 + _offset_at(offsets, along_pos)
+				var across_pos := line + (rng.randf_range(0.2, 0.6) * (1.0 if (int(along_pos * 3) + row) % 2 == 0 else -1.0)) + (row * 0.9 * (1.0 if rng.randf() < 0.5 else -1.0))
+				across_pos += rng.randf_range(-0.3, 0.3)
+				var along_jitter := along_pos + rng.randf_range(-0.4, 0.4)
+				var world := _world_xz(across_pos, along_jitter)
+				_add_barrier_item(world, trees, rocks, rng, 1.0)
+			# sueltos hacia afuera o adentro de la barrera: solo sobre casillas de árbol (no tapan caminos)
+			if rng.randf() < 0.28 and gap > door_width / 2.0 + 3.0:
+				var away := rng.randf_range(1.0, 3.0) * (1.0 if rng.randf() < 0.5 else -1.0)
+				var scattered := _world_xz(_band_pos + 0.5 + away, along_pos + rng.randf_range(-0.5, 0.5))
+				var home := Vector2i(floori(scattered.x), floori(scattered.y))
+				if _inside(home) and _grid[home.y * width + home.x] == TREE:
+					_add_barrier_item(scattered, trees, rocks, rng, 1.0)
+		along_pos += rng.randf_range(1.5, 2.3)  # espaciado según el ancho de copa: se cierra a la vista con pocos
+	# Las dos rocas grandes que enmarcan la puerta
+	for side in [-1.0, 1.0]:
+		var framing := _world_xz(_band_pos + 0.5, door_center + side * (door_width / 2.0 + 0.9))
+		rocks.append(Vector3(framing.x, framing.y, 1.6))
+	return {"band": band, "wall": wall, "trees": trees, "rocks": rocks}
+
+
+func _offset_at(offsets: Dictionary, along_pos: float) -> float:
+	var key := floori(along_pos)
+	return float(offsets.get(key, 0.0))
+
+
+## Posición del mundo (x, z) de un punto con `across` (cruza la barrera) y `along` (a lo largo de ella).
+func _world_xz(across_pos: float, along_pos: float) -> Vector2:
+	return Vector2(along_pos, across_pos) if _horizontal else Vector2(across_pos, along_pos)
+
+
+func _add_barrier_item(world: Vector2, trees: Array[Vector3], rocks: Array[Vector3], rng: RandomNumberGenerator, factor: float) -> void:
+	if rng.randf() < 0.14:  # con las 2 rocas grandes de la puerta, el total queda cerca del 18 %
+		rocks.append(Vector3(world.x, world.y, rng.randf_range(0.9, 1.3) * factor))
+	else:
+		trees.append(Vector3(world.x, world.y, rng.randf_range(1.05, 1.30) * factor))
 
 
 ## Todo lo caminable que no se alcanza desde el inicio se rellena de árboles.

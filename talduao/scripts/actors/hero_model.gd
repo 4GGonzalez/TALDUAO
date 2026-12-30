@@ -80,6 +80,7 @@ var _model: Node3D
 var _skeleton: Skeleton3D
 var _shield: Node3D
 var _shield_yaw := deg_to_rad(SHIELD_SIDE)
+var brightness := 1.0  ## cuánta luz refleja el modelo (hoja Visual): oscurece sus colores
 var _meshes: Array[Node] = []
 var _overlay := StandardMaterial3D.new()
 var _flash_tween: Tween
@@ -107,12 +108,30 @@ func _ready() -> void:
 	_skeleton = instance.find_children("*", "Skeleton3D", true, false)[0]
 	_add_shield(instance.find_child("Escudo", true, false))
 	_meshes = instance.find_children("*", "MeshInstance3D", true, false)
+	_apply_brightness()
 	for animation in LOOPS:
 		_anim.get_animation(animation).loop_mode = Animation.LOOP_LINEAR
 	_anim.animation_finished.connect(_on_finished)
 	_overlay.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	_overlay.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	reset()
+
+
+## Copia los materiales del modelo con el color multiplicado por `brightness` (el original queda intacto).
+func _apply_brightness() -> void:
+	if is_equal_approx(brightness, 1.0):
+		return
+	for node in _meshes:
+		var mesh := node as MeshInstance3D
+		if mesh == null or mesh.mesh == null:
+			continue
+		for surface in mesh.mesh.get_surface_count():
+			var material := mesh.get_active_material(surface) as StandardMaterial3D
+			if material == null:
+				continue
+			var darker := material.duplicate() as StandardMaterial3D
+			darker.albedo_color = Color(material.albedo_color.r * brightness, material.albedo_color.g * brightness, material.albedo_color.b * brightness, material.albedo_color.a)
+			mesh.set_surface_override_material(surface, darker)
 
 
 ## Reemplaza el escudo que trae el modelo por el Escudo de Madera Deteriorado.

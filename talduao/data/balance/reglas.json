@@ -24,7 +24,7 @@
  "regen_vida_porcentaje": 20,
  "aviso_radio": 2,
  "busqueda_segundos": 4,
- "radio_luz": 10000,
+ "radio_luz": 25,
  "mapa_oscuro": "no",
  "descanso_multiplicador": 2
 }

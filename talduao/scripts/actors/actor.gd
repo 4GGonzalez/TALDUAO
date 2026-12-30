@@ -19,6 +19,9 @@ var ghost := 0.0  ## mientras es mayor que 0, atraviesa a otros hostiles (rompe 
 var path := PackedVector3Array()
 var model := Node3D.new()
 var _death_tween: Tween
+## Cuánta luz reflejan los personajes (hoja Visual del Excel): 1 = normal. Baja el brillo que les da el sol.
+static var enemy_brightness := 1.0
+static var player_brightness := 1.0
 var _body_material := StandardMaterial3D.new()
 var _color := Color.WHITE
 var _weapon := Node3D.new()  # pivote del arma, para animar el golpe
@@ -70,7 +73,7 @@ func avoid(kind: StringName) -> void:
 
 func flash(color: Color, time: float) -> void:
 	_body_material.albedo_color = color
-	create_tween().tween_property(_body_material, "albedo_color", _color, time)
+	create_tween().tween_property(_body_material, "albedo_color", _lit(_color), time)
 
 
 ## magic: el golpe es una magia (solo cambia la animación).
@@ -181,8 +184,18 @@ func revive(at: Vector3) -> void:
 	stats.restore()
 
 
+## El color de un personaje con su brillo aplicado.
+func _lit(color: Color) -> Color:
+	var factor := _brightness()
+	return Color(color.r * factor, color.g * factor, color.b * factor, color.a)
+
+
+func _brightness() -> float:
+	return enemy_brightness
+
+
 func _build_model() -> void:
-	_body_material.albedo_color = _color
+	_body_material.albedo_color = _lit(_color)
 	var body := CapsuleMesh.new()
 	body.radius = 0.25
 	body.height = 0.9
@@ -206,7 +219,7 @@ func _build_model() -> void:
 
 func _plain(color: Color) -> StandardMaterial3D:
 	var mat := StandardMaterial3D.new()
-	mat.albedo_color = color
+	mat.albedo_color = _lit(color)
 	return mat
 
 

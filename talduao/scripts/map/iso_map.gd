@@ -9,6 +9,21 @@ const BLOCKING := ["#", "T", "R"]
 ## unas 2,7 casillas (lo que tapa un grupo de casillas de bosque), sin pasar de cierto alto para no tapar
 ## al héroe. Si no hay ningún archivo, cada casilla de árbol se dibuja con el tronco y el cono de antes.
 ## Se cargan al armar el mapa, no con preload.
+## Pasto decorativo (sin colisión): mechones sueltos sobre las casillas de pasto. Orden: chico, mediano, grande,
+## con flores y el parche grande (este último va aparte, poco). Densidad media: ~GRASS_CHANCE por casilla.
+const GRASS_MODELS := [
+	"res://assets/models/Pasto1chico.glb",
+	"res://assets/models/Pasto2mediano.glb",
+	"res://assets/models/Pasto3grande.glb",
+	"res://assets/models/Pasto4flores.glb",
+	"res://assets/models/Pasto5muchos.glb",
+]
+const GRASS_CHANCE := 0.68  ## probabilidad de que una casilla de pasto lleve un mechón (densidad media: ~3.500 por mapa)
+const GRASS_PATCH_CHANCE := 0.012  ## y de que lleve un parche grande
+const GRASS_WEIGHTS := [0.40, 0.30, 0.15, 0.15]  ## chico, mediano, grande, con flores (suman 1)
+const GRASS_SCALE := 2.0  ## los modelos son muy chicos (0,4 de ancho): se agrandan
+const GRASS_VARIATION := 0.25
+const GRASS_TINT := Color(0.80, 0.88, 0.72)  ## oliva, como el césped del terreno
 const TREE_MODELS := [
 	"res://assets/models/arbol0.glb",
 	"res://assets/models/arbol1.glb",
@@ -56,6 +71,11 @@ var _circle_list := PackedVector3Array()
 var _boxes := {}  # id -> {center: Vector2, half: Vector2, yaw: float, on: bool, reach: float}
 var safe_zones: Array[Rect2i] = []  # sin dibujo: solo reglas
 var _rows: Array = []
+var _barrier := {}  # frontera entre zonas: {band, wall, trees, rocks}
+var _wall_cells := {}  # casillas de la línea continua de la frontera: frenan a los cuerpos aunque no se vean
+var grass_count := 0
+var tree_count := 0  ## árboles dibujados (para diagnóstico)
+var rock_count := 0
 var _tree_spots: Array = []  # troncos de los árboles dibujados (los da el generador; si faltan, se calculan)
 var _astar := AStarGrid2D.new()
 var _materials := {}
@@ -75,6 +95,10 @@ func load_data(data: Dictionary) -> bool:
 	map_name = data.name
 	_rows = data.rows
 	_tree_spots = data.get("trees", [])
+	_barrier = data.get("barrier", {})
+	_wall_cells.clear()
+	for cell: Vector2i in _barrier.get("wall", []):
+		_wall_cells[cell] = true
 	size = Vector2i(_rows[0].length(), _rows.size())
 	_build_astar()
 	_build_visuals()
@@ -149,7 +173,7 @@ func is_walkable(cell: Vector2i) -> bool:
 func _is_solid(cell: Vector2i) -> bool:
 	if cell.x < 0 or cell.y < 0 or cell.x >= size.x or cell.y >= size.y:
 		return true
-	return _rows[cell.y][cell.x] == "#" or _blocked.has(cell)
+	return _rows[cell.y][cell.x] == "#" or _blocked.has(cell) or _wall_cells.has(cell)
 
 
 ## Solo estorba a los caminos (los cuerpos chocan con círculos o cajas puestos aparte).
@@ -352,11 +376,65 @@ func _build_visuals() -> void:
 						add_circle(center.x, center.z, 0.3)
 	if not tree_variants.is_empty():
 		var spots: Array = _tree_spots if not _tree_spots.is_empty() else Forest.spots(_rows)
-		_scatter(tree_variants, spots, TREE_VARIATION, 0.12, 0, true)
+		var band := {}  # la franja de la frontera no lleva el bosque común: solo sus árboles y rocas
+		for cell: Vector2i in _barrier.get("band", []):
+			band[cell] = true
+		tree_count = _scatter(tree_variants, spots.filter(func(c): return not band.has(c)), TREE_VARIATION, 0.12, 0, true)
+		tree_count += _scatter_free(tree_variants, _barrier.get("trees", []), 31)
 	if not rock_variants.is_empty():
-		_scatter(rock_variants, rock_spots, ROCK_VARIATION, 0.08, 31337, true)
+		rock_count = _scatter(rock_variants, rock_spots, ROCK_VARIATION, 0.08, 31337, true)
+		rock_count += _scatter_free(rock_variants, _barrier.get("rocks", []), 4242)
 	_build_ground()
 	_flush_batches()
+
+
+## Reparte el pasto decorativo (se llama una vez que la casa y lo demás ya ocuparon sus casillas).
+## `excluded`: casillas donde no va pasto (la casa y su entorno). Sin colisión: no cambia los caminos.
+func build_grass(excluded: Dictionary) -> void:
+	var variants: Array = []
+	for path: String in GRASS_MODELS:
+		if not ResourceLoader.exists(path):
+			push_warning("Falta %s" % path)
+			return
+		var instance: Node = (load(path) as PackedScene).instantiate()
+		var meshes := instance.find_children("*", "MeshInstance3D", true, false)
+		var mesh: Mesh = (meshes[0] as MeshInstance3D).mesh if not meshes.is_empty() else null
+		instance.free()
+		if mesh == null:
+			return
+		var material := _tree_material(mesh, path)
+		material.albedo_color = GRASS_TINT
+		variants.append({"mesh": mesh, "material": material})
+	var groups := {}
+	var rng := RandomNumberGenerator.new()
+	grass_count = 0
+	for y in size.y:
+		for x in size.x:
+			var cell := Vector2i(x, y)
+			if _rows[y][x] != "." or excluded.has(cell) or _blocked.has(cell) or _path_only.has(cell):
+				continue
+			rng.seed = x * 7919 + y * 104729 + 9001
+			var items: Array[int] = []
+			if rng.randf() < GRASS_CHANCE:
+				var roll := rng.randf()
+				var acc := 0.0
+				for k in GRASS_WEIGHTS.size():
+					acc += GRASS_WEIGHTS[k]
+					if roll <= acc:
+						items.append(k)
+						break
+			if rng.randf() < GRASS_PATCH_CHANCE:
+				items.append(4)
+			for index in items:
+				var model_scale := GRASS_SCALE * (1.0 + rng.randf_range(-GRASS_VARIATION, GRASS_VARIATION)) * (0.8 if index == 4 else 1.0)
+				var basis := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * model_scale)
+				var origin := cell_to_world(cell) + Vector3(rng.randf_range(-0.45, 0.45), 0.0, rng.randf_range(-0.45, 0.45))
+				var key := [Vector2i(x / FOREST_CHUNK, y / FOREST_CHUNK), index]
+				if not groups.has(key):
+					groups[key] = []
+				groups[key].append(Transform3D(basis, origin))
+				grass_count += 1
+	_emit_groups(groups, variants, false)
 
 
 ## Carga las variantes que existan: [{mesh, scale, material}]. Con `tree` el tamaño se ajusta al ancho de copa
@@ -427,7 +505,7 @@ func _tree_material(mesh: Mesh, path: String) -> StandardMaterial3D:
 ## Pone un modelo en cada casilla de `spots`, eligiendo la variante, el giro y el tamaño por la posición
 ## (el mismo mapa se ve igual en cada partida). Se agrupan en sectores de FOREST_CHUNK casillas, uno por
 ## variante, para que la tarjeta gráfica no dibuje los que quedan fuera de la pantalla.
-func _scatter(variants: Array, spots: Array, variation: float, jitter: float, salt: int, collide := false) -> void:
+func _scatter(variants: Array, spots: Array, variation: float, jitter: float, salt: int, collide := false, min_radius := 0.0) -> int:
 	var groups := {}  # [sector, variante] -> transformaciones
 	var rng := RandomNumberGenerator.new()
 	for cell: Vector2i in spots:
@@ -443,7 +521,33 @@ func _scatter(variants: Array, spots: Array, variation: float, jitter: float, sa
 		if collide:  # círculo en la base: el centro y el radio medidos en el modelo, con su tamaño y giro
 			var foot: Vector3 = basis * Vector3(variants[index].foot.x, 0.0, variants[index].foot.y)
 			var spot := cell_to_world(cell) + offset + foot
-			add_circle(spot.x, spot.z, variants[index].radius * model_scale)
+			add_circle(spot.x, spot.z, maxf(variants[index].radius * model_scale, min_radius))
+	_emit_groups(groups, variants)
+	return spots.size()
+
+
+## Como _scatter, pero con posiciones libres del mundo Vector3(x, z, escala), ya con su desplazamiento
+## (la frontera de árboles y rocas). El giro y la variante salen de la posición, así que no cambian entre partidas.
+func _scatter_free(variants: Array, items: Array, salt: int) -> int:
+	var groups := {}
+	var rng := RandomNumberGenerator.new()
+	for item: Vector3 in items:
+		rng.seed = int(item.x * 1009.0) * 7919 + int(item.y * 1013.0) * 104729 + salt
+		var index := rng.randi() % variants.size()
+		var model_scale: float = variants[index].scale * item.z
+		var basis := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * model_scale)
+		var origin := Vector3(item.x, 0.0, item.y)
+		var key := [Vector2i(floori(item.x) / FOREST_CHUNK, floori(item.y) / FOREST_CHUNK), index]
+		if not groups.has(key):
+			groups[key] = []
+		groups[key].append(Transform3D(basis, origin))
+		var foot: Vector3 = basis * Vector3(variants[index].foot.x, 0.0, variants[index].foot.y)
+		add_circle(origin.x + foot.x, origin.z + foot.z, variants[index].radius * model_scale)
+	_emit_groups(groups, variants)
+	return items.size()
+
+
+func _emit_groups(groups: Dictionary, variants: Array, shadows := true) -> void:
 	for key: Array in groups:
 		var variant: Dictionary = variants[key[1]]
 		var transforms: Array = groups[key]
@@ -458,6 +562,8 @@ func _scatter(variants: Array, spots: Array, variation: float, jitter: float, sa
 				multi.set_instance_color(i, Color.WHITE)
 		var node := MultiMeshInstance3D.new()
 		node.multimesh = multi
+		if not shadows:
+			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		if variant.material != null:
 			node.material_override = variant.material
 		add_child(node)

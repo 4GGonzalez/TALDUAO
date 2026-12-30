@@ -1,13 +1,13 @@
 shader_type spatial;
 render_mode cull_disabled;
-// Material de la casa (techo, paredes y puerta) que se vuelve transparente cuando el héroe está adentro.
+// Material de la casa (techo, paredes y puerta) que desaparece cuando el héroe está adentro (en un instante se ve punteado).
 // La transparencia es punteada (se descartan píxeles en una trama fija): no depende del orden de dibujo,
 // así que el piso y los muebles se ven bien a través de las paredes.
 
 uniform sampler2D albedo_texture : source_color, filter_linear_mipmap, repeat_enable;
 uniform bool use_vertex_color = false;
 uniform float fade : hint_range(0.0, 1.0) = 0.0;  // 0 = opaco, 1 = lo más transparente
-uniform float visible_part : hint_range(0.0, 1.0) = 0.16;  // fracción de píxeles que quedan con fade = 1
+uniform float visible_part : hint_range(0.0, 1.0) = 0.0;  // fracción de píxeles que quedan con fade = 1 (0: desaparece del todo)
 uniform bool whole = false;  // true: se desvanece todo el objeto (techo, puerta)
 // Zona que no se desvanece (coordenadas del modelo): lo que está bajo keep_below de alto y el interior
 // (piso, mesa). Las paredes quedan fuera de este rectángulo, justo en su borde.

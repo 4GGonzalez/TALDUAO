@@ -185,8 +185,13 @@ func _strike(ability: Ability, enemy: Actor) -> bool:
 	return true
 
 
+func _brightness() -> float:
+	return Actor.player_brightness
+
+
 func _build_model() -> void:
 	hero = HeroModel.new()
+	hero.brightness = Actor.player_brightness
 	model.add_child(hero)
 
 

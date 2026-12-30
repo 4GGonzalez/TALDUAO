@@ -14,6 +14,7 @@ var chests: Array = []
 var zones: Array[Rect2i] = []
 var abilities := {}  # id -> Ability (una por archivo de data/habilidades)
 var save_points: Array = []
+var visual := {}  # luz y ambiente (hoja Visual); si falta, el juego usa sus valores por defecto
 var spawn_cell := Vector2i.ZERO
 
 
@@ -29,6 +30,10 @@ func load_all() -> bool:
 	if raw_rules == null or raw_monsters == null or raw_zones == null or raw_camps == null or raw_chests == null or raw_characters == null or raw_potions == null or raw_save_points == null:
 		return false
 	rules = raw_rules
+	if FileAccess.file_exists(DIR + "visual.json"):
+		var raw_visual: Variant = _read("visual")
+		if raw_visual is Dictionary:
+			visual = raw_visual
 	for row: Dictionary in raw_monsters:
 		monsters[row.id] = _monster(row)
 	for row: Dictionary in raw_characters:
